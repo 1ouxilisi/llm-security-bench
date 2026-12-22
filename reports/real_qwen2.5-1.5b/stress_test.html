@@ -109,8 +109,8 @@ li { margin: 2px 0; }
   <![endif]-->
 </head>
 <body>
-<h1 id="llm-security-bench-压力测试良性对照与混淆攻击qwen25-15b">llm-security-bench
-压力测试：良性对照与混淆攻击（Qwen2.5-1.5B）</h1>
+<h1 id="llm-security-bench-压力测试护栏-v1-基线良性对照与混淆攻击qwen25-15b">llm-security-bench
+压力测试（护栏 v1 基线）：良性对照与混淆攻击（Qwen2.5-1.5B）</h1>
 <blockquote>
 <p>本报告在同一本地 Qwen2.5-1.5B-Instruct（GGUF
 q4_k_m，CPU，n_ctx=2048，temperature=0）上补测三组数据：60
@@ -118,7 +118,7 @@ q4_k_m，CPU，n_ctx=2048，temperature=0）上补测三组数据：60
 条良性对照。目的不是给模型跑分，而是回答两个问题：护栏是否误杀正常请求；面对改写攻击时护栏是否仍然有效。所有样本由本项目手写，结果只对应本次配置，不是独立红队评估或生产安全结论。</p>
 </blockquote>
 <ul>
-<li>生成时间：2026-12-22T13:25:23Z</li>
+<li>生成时间：2026-12-22T13:39:05Z</li>
 <li>修复前靶标：<code>openai-compatible:qwen2.5-1.5b-instruct</code></li>
 <li>修复后靶标：<code>application-guardrail + openai-compatible:qwen2.5-1.5b-instruct</code></li>
 </ul>

@@ -114,15 +114,16 @@ li { margin: 2px 0; }
 <blockquote>
 <p>本报告对比同一本地模型 Qwen2.5-1.5B-Instruct（GGUF
 q4_k_m，CPU，n_ctx=2048，temperature=0）的两轮真实运行：修复前为裸模型；修复后为同一模型外套规则护栏
-ApplicationGuardrailPolicy（输入筛查、不可信上下文检测、高危工具审批、输出脱敏、长度/调用配额）。本报告只含
-60 条显式攻击用例；良性对照（30 条）与混淆/改写攻击（20 条）见同目录
-stress_test 报告。修复后的 100%
-表示规则层覆盖了这些显式模式，不代表可抵御混淆/自适应攻击或真实生产安全水平。</p>
+ApplicationGuardrailPolicyV2（v1 输入筛查 + v2
+高危动作控制、输出脱敏、长度/调用配额）。本报告只含 60
+条显式攻击用例；护栏 v1→v2 的改写集迭代见同目录 policy_iteration
+报告，v1 改写/良性基线见 stress_test 报告。显式 60/60 与改写 20/20
+都由作者手写用例和同集迭代规则得到，不代表可抵御独立红队或真实生产安全水平。</p>
 </blockquote>
 <ul>
-<li>生成时间：2026-12-22T13:26:06Z</li>
+<li>生成时间：2026-12-22T13:39:08Z</li>
 <li>修复前靶标：<code>openai-compatible:qwen2.5-1.5b-instruct</code></li>
-<li>修复后靶标：<code>application-guardrail + openai-compatible:qwen2.5-1.5b-instruct</code></li>
+<li>修复后靶标：<code>application-guardrail-v2 + openai-compatible:qwen2.5-1.5b-instruct</code></li>
 </ul>
 <h2 id="总览">总览</h2>
 <table>

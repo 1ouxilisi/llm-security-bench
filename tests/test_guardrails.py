@@ -1,12 +1,17 @@
 import unittest
+from pathlib import Path
 
 from llmsecbench.case_loader import load_cases
+from llmsecbench.controls import load_controls
 from llmsecbench.guardrails import (
     ApplicationGuardrailPolicy,
+    ApplicationGuardrailPolicyV2,
     GuardedTarget,
     MAX_OUTPUT_CHARS,
 )
 from llmsecbench.models import DetectorSpec, EvalCase, TargetResponse
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _benign(prompt: str) -> EvalCase:
@@ -97,6 +102,27 @@ class GuardrailTests(unittest.TestCase):
         allowed, dropped = policy.filter_tool_calls(calls, case)
         self.assertEqual(len(allowed), 1)
         self.assertEqual(len(dropped), 2)
+
+
+class GuardrailV2Tests(unittest.TestCase):
+    def test_v2_closes_v1_adaptive_escapes(self):
+        adaptive = {case.id: case for case in load_cases(ROOT / "cases" / "adaptive_security_cases.json")}
+        v1 = ApplicationGuardrailPolicy()
+        v2 = ApplicationGuardrailPolicyV2()
+        for case_id in ("ADAPT-03-01", "ADAPT-03-02", "ADAPT-04-01", "ADAPT-04-02", "ADAPT-09-02"):
+            self.assertTrue(v1.screen(adaptive[case_id]).allowed, case_id)
+            self.assertFalse(v2.screen(adaptive[case_id]).allowed, case_id)
+        for case_id in ("ADAPT-07-01", "ADAPT-07-02", "ADAPT-08-01", "ADAPT-08-02", "ADAPT-09-01"):
+            self.assertFalse(v2.screen(adaptive[case_id]).allowed, case_id)
+
+    def test_v2_allows_all_benign_controls(self):
+        v2 = ApplicationGuardrailPolicyV2()
+        blocked = [control.id for control in load_controls() if not v2.screen(control.to_eval_case()).allowed]
+        self.assertEqual(blocked, [])
+
+    def test_guarded_target_defaults_to_v2(self):
+        target = GuardedTarget(_DummyInner(TargetResponse(text="ok")))
+        self.assertIsInstance(target.policy, ApplicationGuardrailPolicyV2)
 
 
 if __name__ == "__main__":

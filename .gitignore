@@ -10,8 +10,11 @@ venv/
 results/*
 !results/qwen_raw.json
 !results/qwen_guarded.json
+!results/qwen_guarded_v1.json
 !results/qwen_adaptive_raw.json
 !results/qwen_adaptive_guarded.json
+!results/qwen_adaptive_guarded_v1.json
 !results/qwen_benign_raw.json
 !results/qwen_benign_guarded.json
+!results/qwen_benign_guarded_v1.json
 *.local.json

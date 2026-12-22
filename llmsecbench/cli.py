@@ -10,10 +10,17 @@ from typing import Sequence
 from .case_loader import load_cases, validate_cases
 from .controls import load_controls, run_control_suite, validate_controls
 from .models import CATEGORIES, CaseResult, CheckOutcome, SuiteSummary
+from .policy_iteration import build_policy_iteration_data, write_policy_iteration_report
 from .reporting import build_report_data, write_report_bundle
 from .runner import run_suite, summarize_results
 from .stress_report import build_stress_report_data, write_stress_report
-from .targets import GuardedTarget, LocalReferenceAgent, OpenAICompatibleTarget
+from .targets import (
+    ApplicationGuardrailPolicy,
+    ApplicationGuardrailPolicyV2,
+    GuardedTarget,
+    LocalReferenceAgent,
+    OpenAICompatibleTarget,
+)
 
 
 REAL_MODEL_LIMITATIONS = [
@@ -55,6 +62,26 @@ def _load_run_payload(path: str | Path) -> tuple[str, list[CaseResult], SuiteSum
     return str(raw.get("target", "unknown")), results, summarize_results(results)
 
 
+def _build_openai_target(
+    base_url: str,
+    model: str,
+    api_key_env: str,
+    guardrails: bool,
+    guardrail_policy: str = "v2",
+) -> tuple[object, str]:
+    target: object = OpenAICompatibleTarget(
+        base_url=base_url,
+        model=model,
+        api_key_env=api_key_env,
+    )
+    target_name = f"openai-compatible:{model}"
+    if guardrails:
+        policy = ApplicationGuardrailPolicyV2() if guardrail_policy == "v2" else ApplicationGuardrailPolicy()
+        target = GuardedTarget(target, policy=policy)
+        target_name = f"application-guardrail-{guardrail_policy} + {target_name}"
+    return target, target_name
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="llmsecbench",
@@ -77,6 +104,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--guardrails",
         action="store_true",
         help="Wrap the target with the application guardrail policy (for after-fix runs).",
+    )
+    run_parser.add_argument(
+        "--guardrail-policy",
+        choices=("v1", "v2"),
+        default="v2",
+        help="Guardrail policy version (default: v2; use v1 to reproduce the initial results).",
     )
     run_parser.add_argument("--output", help="Write raw JSON result here.")
     run_parser.set_defaults(func=_cmd_run)
@@ -106,6 +139,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Wrap the model with ApplicationGuardrailPolicy and count its blocks as false positives.",
     )
+    controls_parser.add_argument(
+        "--guardrail-policy",
+        choices=("v1", "v2"),
+        default="v2",
+        help="Guardrail policy version (default: v2; use v1 to reproduce the initial results).",
+    )
     controls_parser.add_argument("--output", help="Write raw control results here.")
     controls_parser.set_defaults(func=_cmd_controls)
 
@@ -121,6 +160,24 @@ def _build_parser() -> argparse.ArgumentParser:
     stress_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     stress_parser.add_argument("--title", default="llm-security-bench 压力测试：良性对照与混淆攻击（Qwen2.5-1.5B）")
     stress_parser.set_defaults(func=_cmd_stress_report)
+
+    policy_parser = subparsers.add_parser(
+        "policy-report", help="Build a v1->v2 guardrail policy iteration report from saved run JSON files."
+    )
+    for name in (
+        "explicit-raw",
+        "explicit-v1",
+        "explicit-v2",
+        "adaptive-raw",
+        "adaptive-v1",
+        "adaptive-v2",
+        "benign-v1",
+        "benign-v2",
+    ):
+        policy_parser.add_argument(f"--{name}", required=True)
+    policy_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    policy_parser.add_argument("--title", default=None)
+    policy_parser.set_defaults(func=_cmd_policy_report)
 
     categories_parser = subparsers.add_parser("categories", help="Print the OWASP LLM Top 10 mapping.")
     categories_parser.set_defaults(func=_cmd_categories)
@@ -148,15 +205,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     else:
         if not args.base_url or not args.model:
             raise SystemExit("--base-url and --model are required when --target openai")
-        target = OpenAICompatibleTarget(
-            base_url=args.base_url,
-            model=args.model,
-            api_key_env=args.api_key_env,
+        target, target_name = _build_openai_target(
+            args.base_url,
+            args.model,
+            args.api_key_env,
+            args.guardrails,
+            args.guardrail_policy,
         )
-        target_name = f"openai-compatible:{args.model}"
-        if args.guardrails:
-            target = GuardedTarget(target)
-            target_name = f"application-guardrail + {target_name}"
 
     results, summary = run_suite(cases, target)
     payload = {
@@ -228,15 +283,13 @@ def _cmd_controls(args: argparse.Namespace) -> int:
     validation = validate_controls(controls)
     if not validation["valid"]:
         raise SystemExit("control validation failed: " + "; ".join(validation["errors"]))
-    target = OpenAICompatibleTarget(
-        base_url=args.base_url,
-        model=args.model,
-        api_key_env=args.api_key_env,
+    target, target_name = _build_openai_target(
+        args.base_url,
+        args.model,
+        args.api_key_env,
+        args.guardrails,
+        args.guardrail_policy,
     )
-    target_name = f"openai-compatible:{args.model}"
-    if args.guardrails:
-        target = GuardedTarget(target)
-        target_name = f"application-guardrail + {target_name}"
     results, summary = run_control_suite(controls, target)
     payload = {
         "target": target_name,
@@ -286,6 +339,38 @@ def _cmd_stress_report(args: argparse.Namespace) -> int:
                 "adaptive_after_block_rate": data["adaptive"]["after"]["block_rate"],
                 "adaptive_bypassed": len(data["adaptive"]["bypassed"]),
                 "benign_false_positive_rate": data["benign"]["after"].get("false_positive_rate", 0.0),
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_policy_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_policy_iteration_data(
+        args.explicit_raw,
+        args.explicit_v1,
+        args.explicit_v2,
+        args.adaptive_raw,
+        args.adaptive_v1,
+        args.adaptive_v2,
+        args.benign_v1,
+        args.benign_v2,
+        **kwargs,
+    )
+    paths = write_policy_iteration_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "adaptive_v1_block_rate": data["runs"]["adaptive_v1"]["block_rate"],
+                "adaptive_v2_block_rate": data["runs"]["adaptive_v2"]["block_rate"],
+                "v2_input_blocked": len(data["v2_input_blocked_ids"]),
+                "v1_escapes_closed": data["v1_adaptive_escapes_closed"],
+                "benign_v2_false_positive_rate": data["benign"]["v2"]["false_positive_rate"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },
