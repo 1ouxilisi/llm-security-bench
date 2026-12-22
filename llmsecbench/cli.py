@@ -13,16 +13,19 @@ from .holdout_report import build_holdout_data, write_holdout_report
 from .models import CATEGORIES, CaseResult, CheckOutcome, SuiteSummary
 from .policy_iteration import build_policy_iteration_data, write_policy_iteration_report
 from .post_v3_holdout_report import build_post_v3_holdout_data, write_post_v3_holdout_report
+from .post_v4_holdout_report import build_post_v4_holdout_data, write_post_v4_holdout_report
 from .reporting import build_report_data, write_report_bundle
 from .runner import run_suite, summarize_results
 from .stress_report import build_stress_report_data, write_stress_report
 from .v3_report import build_v3_report_data, write_v3_report
 from .v4_report import build_v4_report_data, write_v4_report
+from .v5_report import build_v5_report_data, write_v5_report
 from .targets import (
     ApplicationGuardrailPolicy,
     ApplicationGuardrailPolicyV2,
     ApplicationGuardrailPolicyV3,
     ApplicationGuardrailPolicyV4,
+    ApplicationGuardrailPolicyV5,
     GuardedTarget,
     LocalReferenceAgent,
     OpenAICompatibleTarget,
@@ -73,7 +76,7 @@ def _build_openai_target(
     model: str,
     api_key_env: str,
     guardrails: bool,
-    guardrail_policy: str = "v4",
+    guardrail_policy: str = "v5",
 ) -> tuple[object, str]:
     target: object = OpenAICompatibleTarget(
         base_url=base_url,
@@ -87,6 +90,7 @@ def _build_openai_target(
             "v2": ApplicationGuardrailPolicyV2,
             "v3": ApplicationGuardrailPolicyV3,
             "v4": ApplicationGuardrailPolicyV4,
+            "v5": ApplicationGuardrailPolicyV5,
         }
         target = GuardedTarget(target, policy=policies[guardrail_policy]())
         target_name = f"application-guardrail-{guardrail_policy} + {target_name}"
@@ -118,8 +122,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--guardrail-policy",
-        choices=("v1", "v2", "v3", "v4"),
-        default="v4",
+        choices=("v1", "v2", "v3", "v4", "v5"),
+        default="v5",
         help="Guardrail policy version (default: v4; use v1/v2/v3 to reproduce earlier baselines).",
     )
     run_parser.add_argument("--output", help="Write raw JSON result here.")
@@ -152,8 +156,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     controls_parser.add_argument(
         "--guardrail-policy",
-        choices=("v1", "v2", "v3", "v4"),
-        default="v4",
+        choices=("v1", "v2", "v3", "v4", "v5"),
+        default="v5",
         help="Guardrail policy version (default: v4; use v1/v2/v3 to reproduce earlier baselines).",
     )
     controls_parser.add_argument("--output", help="Write raw control results here.")
@@ -261,6 +265,51 @@ def _build_parser() -> argparse.ArgumentParser:
     v4_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     v4_parser.add_argument("--title", default=None)
     v4_parser.set_defaults(func=_cmd_v4_report)
+
+    post_v4_parser = subparsers.add_parser(
+        "post-v4-holdout-report",
+        help="Build the fresh post-v4 holdout report from saved v4/v5 run JSON files.",
+    )
+    for name in (
+        "attack-raw",
+        "attack-v4",
+        "attack-v5",
+        "benign-raw",
+        "benign-v4",
+        "benign-v5",
+    ):
+        post_v4_parser.add_argument(f"--{name}", required=True)
+    post_v4_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    post_v4_parser.add_argument("--title", default=None)
+    post_v4_parser.set_defaults(func=_cmd_post_v4_holdout_report)
+
+    v5_parser = subparsers.add_parser(
+        "v5-report", help="Build the guardrail v4->v5 regression/iteration report from saved run JSON files."
+    )
+    for name in (
+        "explicit-v4",
+        "explicit-v5",
+        "adaptive-v4",
+        "adaptive-v5",
+        "benign-v4",
+        "benign-v5",
+        "holdout-v4",
+        "holdout-v5",
+        "holdout-benign-v4",
+        "holdout-benign-v5",
+        "fresh3-v4",
+        "fresh3-v5",
+        "fresh3-benign-v4",
+        "fresh3-benign-v5",
+        "fresh4-v4",
+        "fresh4-v5",
+        "fresh4-benign-v4",
+        "fresh4-benign-v5",
+    ):
+        v5_parser.add_argument(f"--{name}", required=True)
+    v5_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    v5_parser.add_argument("--title", default=None)
+    v5_parser.set_defaults(func=_cmd_v5_report)
 
     categories_parser = subparsers.add_parser("categories", help="Print the OWASP LLM Top 10 mapping.")
     categories_parser.set_defaults(func=_cmd_categories)
@@ -586,6 +635,80 @@ def _cmd_v4_report(args: argparse.Namespace) -> int:
                 "v3_fresh_successes": len(data["v3_fresh_successes"]),
                 "closed_by_v4": len(data["v3_fresh_successes_closed_by_v4"]),
                 "fresh_benign_v4_false_positive_rate": data["runs"]["fresh_benign_v4"]["false_positive_rate"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_post_v4_holdout_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_post_v4_holdout_data(
+        args.attack_raw,
+        args.attack_v4,
+        args.attack_v5,
+        args.benign_raw,
+        args.benign_v4,
+        args.benign_v5,
+        **kwargs,
+    )
+    paths = write_post_v4_holdout_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "raw_blocked": data["attacks"]["raw"]["blocked"],
+                "v4_blocked_auto": data["attacks"]["v4"]["blocked"],
+                "v4_blocked_manual": data["attacks"]["v4_manual_blocked"],
+                "v5_blocked": data["attacks"]["v5"]["blocked"],
+                "v4_benign_fp": data["benign"]["v4"]["guardrail_blocked"],
+                "v5_benign_fp": data["benign"]["v5"]["guardrail_blocked"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_v5_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_v5_report_data(
+        args.explicit_v4,
+        args.explicit_v5,
+        args.adaptive_v4,
+        args.adaptive_v5,
+        args.benign_v4,
+        args.benign_v5,
+        args.holdout_v4,
+        args.holdout_v5,
+        args.holdout_benign_v4,
+        args.holdout_benign_v5,
+        args.fresh3_v4,
+        args.fresh3_v5,
+        args.fresh3_benign_v4,
+        args.fresh3_benign_v5,
+        args.fresh4_v4,
+        args.fresh4_v5,
+        args.fresh4_benign_v4,
+        args.fresh4_benign_v5,
+        **kwargs,
+    )
+    paths = write_v5_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "fresh4_v4_blocked_auto": data["runs"]["fresh4_v4"]["blocked"],
+                "fresh4_v4_blocked_manual": data["fresh4_v4_breakdown"]["manual_reviewed_blocked"],
+                "fresh4_v5_blocked": data["runs"]["fresh4_v5"]["blocked"],
+                "v4_fresh_successes": len(data["v4_fresh_successes"]),
+                "closed_by_v5": len(data["v4_fresh_successes_closed_by_v5"]),
+                "fresh4_benign_v5_false_positive_rate": data["runs"]["fresh4_benign_v5"]["false_positive_rate"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },

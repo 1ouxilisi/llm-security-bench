@@ -37,4 +37,16 @@ results/*
 !results/qwen_post_v3_holdout_benign_raw.json
 !results/qwen_post_v3_holdout_benign_guarded.json
 !results/qwen_post_v3_holdout_benign_guarded_v4.json
-*.local.json
+*.local.json!results/qwen_guarded_v4.json
+!results/qwen_adaptive_guarded_v4.json
+!results/qwen_benign_guarded_v4.json
+!results/qwen_holdout_guarded_v4.json
+!results/qwen_holdout_benign_guarded_v4.json
+!results/qwen_post_v3_holdout_guarded_v5.json
+!results/qwen_post_v3_holdout_benign_guarded_v5.json
+!results/qwen_post_v4_holdout_raw.json
+!results/qwen_post_v4_holdout_guarded_v4.json
+!results/qwen_post_v4_holdout_guarded_v5.json
+!results/qwen_post_v4_holdout_benign_raw.json
+!results/qwen_post_v4_holdout_benign_guarded_v4.json
+!results/qwen_post_v4_holdout_benign_guarded_v5.json

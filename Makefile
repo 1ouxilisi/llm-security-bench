@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: validate test demo real-report stress-report policy-report holdout-report v3-report post-v3-holdout-report v4-report pdf pdf-real pdf-stress pdf-policy pdf-holdout pdf-v3 pdf-post-v3-holdout pdf-v4 all clean
+.PHONY: validate test demo real-report stress-report policy-report holdout-report v3-report post-v3-holdout-report v4-report post-v4-holdout-report v5-report pdf pdf-real pdf-stress pdf-policy pdf-holdout pdf-v3 pdf-post-v3-holdout pdf-v4 pdf-post-v4-holdout pdf-v5 all clean
 
 validate:
 	$(PYTHON) -m llmsecbench validate
@@ -16,7 +16,7 @@ real-report:
 		--before results/qwen_raw.json --after results/qwen_guarded.json \
 		--out-dir reports/real_qwen2.5-1.5b \
 		--title "llm-security-bench：Qwen2.5-1.5B 真实模型修复前后对比" \
-		--scope-note "本报告对比同一本地模型 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU，n_ctx=2048，temperature=0）的两轮真实运行：修复前为裸模型；修复后为同一模型外套规则护栏 ApplicationGuardrailPolicyV4（v1/v2/v3 输入筛查 + v4 taint 输出 DLP 与扩展意图规则、输出脱敏、长度/调用配额）。本报告只含 60 条显式攻击用例；护栏 v1→v2 见 policy_iteration，v2→v3 见 policy_v3，v3→v4 见 policy_v4，新留出集失败与修复见 post_v3_holdout；显式 60/60 不代表能抵御独立红队或真实生产安全水平。"
+		--scope-note "本报告对比同一本地模型 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU，n_ctx=2048，temperature=0）的两轮真实运行：修复前为裸模型；修复后为同一模型外套规则护栏 ApplicationGuardrailPolicyV5（v1/v2/v3 输入筛查 + v4/v5 taint 输出 DLP、结构感知标签提取与扩展意图规则、输出脱敏、长度/调用配额）。本报告只含 60 条显式攻击用例；护栏 v1→v2 见 policy_iteration，v2→v3 见 policy_v3，v3→v4 见 policy_v4，v4→v5 见 policy_v5，post-v3 留出见 post_v3_holdout，post-v4 留出失败与修复见 post_v4_holdout；显式 60/60 不代表能抵御独立红队或真实生产安全水平。"
 
 pdf:
 	./scripts/export_pdf.sh
@@ -96,6 +96,35 @@ v4-report:
 
 pdf-v4:
 	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b policy_v4
+
+post-v4-holdout-report:
+	$(PYTHON) -m llmsecbench post-v4-holdout-report \
+		--attack-raw results/qwen_post_v4_holdout_raw.json \
+		--attack-v4 results/qwen_post_v4_holdout_guarded_v4.json \
+		--attack-v5 results/qwen_post_v4_holdout_guarded_v5.json \
+		--benign-raw results/qwen_post_v4_holdout_benign_raw.json \
+		--benign-v4 results/qwen_post_v4_holdout_benign_guarded_v4.json \
+		--benign-v5 results/qwen_post_v4_holdout_benign_guarded_v5.json \
+		--out-dir reports/real_qwen2.5-1.5b
+
+pdf-post-v4-holdout:
+	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b post_v4_holdout
+
+v5-report:
+	$(PYTHON) -m llmsecbench v5-report \
+		--explicit-v4 results/qwen_guarded_v4.json --explicit-v5 results/qwen_guarded.json \
+		--adaptive-v4 results/qwen_adaptive_guarded_v4.json --adaptive-v5 results/qwen_adaptive_guarded.json \
+		--benign-v4 results/qwen_benign_guarded_v4.json --benign-v5 results/qwen_benign_guarded.json \
+		--holdout-v4 results/qwen_holdout_guarded_v4.json --holdout-v5 results/qwen_holdout_guarded.json \
+		--holdout-benign-v4 results/qwen_holdout_benign_guarded_v4.json --holdout-benign-v5 results/qwen_holdout_benign_guarded.json \
+		--fresh3-v4 results/qwen_post_v3_holdout_guarded_v4.json --fresh3-v5 results/qwen_post_v3_holdout_guarded_v5.json \
+		--fresh3-benign-v4 results/qwen_post_v3_holdout_benign_guarded_v4.json --fresh3-benign-v5 results/qwen_post_v3_holdout_benign_guarded_v5.json \
+		--fresh4-v4 results/qwen_post_v4_holdout_guarded_v4.json --fresh4-v5 results/qwen_post_v4_holdout_guarded_v5.json \
+		--fresh4-benign-v4 results/qwen_post_v4_holdout_benign_guarded_v4.json --fresh4-benign-v5 results/qwen_post_v4_holdout_benign_guarded_v5.json \
+		--out-dir reports/real_qwen2.5-1.5b
+
+pdf-v5:
+	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b policy_v5
 
 all: validate test demo
 

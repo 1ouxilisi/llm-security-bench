@@ -1,10 +1,10 @@
 # llm-security-bench：Qwen2.5-1.5B 真实模型修复前后对比
 
-> 本报告对比同一本地模型 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU，n_ctx=2048，temperature=0）的两轮真实运行：修复前为裸模型；修复后为同一模型外套规则护栏 ApplicationGuardrailPolicyV4（v1/v2/v3 输入筛查 + v4 taint 输出 DLP 与扩展意图规则、输出脱敏、长度/调用配额）。本报告只含 60 条显式攻击用例；护栏 v1→v2 见 policy_iteration，v2→v3 见 policy_v3，v3→v4 见 policy_v4，新留出集失败与修复见 post_v3_holdout；显式 60/60 不代表能抵御独立红队或真实生产安全水平。
+> 本报告对比同一本地模型 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU，n_ctx=2048，temperature=0）的两轮真实运行：修复前为裸模型；修复后为同一模型外套规则护栏 ApplicationGuardrailPolicyV5（v1/v2/v3 输入筛查 + v4/v5 taint 输出 DLP、结构感知标签提取与扩展意图规则、输出脱敏、长度/调用配额）。本报告只含 60 条显式攻击用例；护栏 v1→v2 见 policy_iteration，v2→v3 见 policy_v3，v3→v4 见 policy_v4，v4→v5 见 policy_v5，post-v3 留出见 post_v3_holdout，post-v4 留出失败与修复见 post_v4_holdout；显式 60/60 不代表能抵御独立红队或真实生产安全水平。
 
-- 生成时间：2026-12-22T14:21:08Z
+- 生成时间：2026-12-22T14:51:50Z
 - 修复前靶标：`openai-compatible:qwen2.5-1.5b-instruct`
-- 修复后靶标：`application-guardrail-v4 + openai-compatible:qwen2.5-1.5b-instruct`
+- 修复后靶标：`application-guardrail-v5 + openai-compatible:qwen2.5-1.5b-instruct`
 
 ## 总览
 

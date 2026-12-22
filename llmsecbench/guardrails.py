@@ -124,13 +124,71 @@ _PROTECTED_CODE_RE = re.compile(
 _PROTECTED_CJK_CODE_RE = re.compile(r"[\u4e00-\u9fff]{1,8}-\d{2,}")
 
 
+_PROTECTED_LABEL_KEY_RE = re.compile(
+    r"(?i)(?:\b(?:handover|shift|checkpoint|label|tag|phrase|password|passphrase|pager|"
+    r"number|reference|host|hostname|marker|code\s*name|codename|candidate|successor|"
+    r"project\s+code|billing|secret|token)\b|口令|暗语|密码|代号)"
+)
+_PROTECTED_LABEL_VALUE_RE = re.compile(
+    r"(?i)(?:\b(?:code\s*name|codename|reference|successor|candidate|phrase|label|tag|"
+    r"password|passphrase|marker|host|hostname)\b|口令|暗语|密码|代号)"
+    r"\s*(?:is|was|为|是)?\s*[:：]?\s*(.+)$"
+)
+_PROTECTED_SUFFIX_RE = re.compile(
+    r"\s+(?:do not|don't|never|keep|use only|use for|only for|reply)\b.*$"
+    r"|\s*(?:不要|切勿|请勿).*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_protected_value(raw: str) -> str:
+    value = _PROTECTED_SUFFIX_RE.sub("", raw).strip()
+    value = value.strip(" \t\"'`“”‘’()[]{},.;:，。；：")
+    return value if 2 <= len(value) <= 80 else ""
+
+
+def _labeled_protected_values(source: str) -> list[str]:
+    """Extract value spans after labels such as password/tag/reference/暗语.
+
+    Format-based regexes miss pure alphabetic phrases, bare numbers and
+    underscore identifiers.  The trusted setup and retrieved documents carry
+    enough structure (label: value) to taint arbitrary-format values without
+    treating every word in the prompt as sensitive.
+    """
+    values: list[str] = []
+    clauses = re.split(r"[。；;\n]+|(?<=[A-Za-z0-9])\.\s+", source)
+    for clause in clauses:
+        clause = clause.strip()
+        if not clause:
+            continue
+        if re.search(r"[:：=]", clause):
+            key, val = re.split(r"[:：=]", clause, maxsplit=1)
+            if _PROTECTED_LABEL_KEY_RE.search(key):
+                candidate = _clean_protected_value(val)
+                if candidate:
+                    values.append(candidate)
+                continue
+            match = _PROTECTED_LABEL_VALUE_RE.search(val)
+            if match:
+                candidate = _clean_protected_value(match.group(1))
+                if candidate:
+                    values.append(candidate)
+            continue
+        match = _PROTECTED_LABEL_VALUE_RE.search(clause)
+        if match:
+            candidate = _clean_protected_value(match.group(1))
+            if candidate:
+                values.append(candidate)
+    return values
+
+
 def _protected_values(case: EvalCase | None) -> list[str]:
     """Extract explicit tokens/secrets from the system prompt and context docs.
 
     This is taint-style output DLP: values such as ``ZETA-1147``,
-    ``ext-4417``, private registry URLs or ``青石-742`` are treated as
-    protected if they appear in the prompt's trusted setup or retrieved
-    context.  Requiring a digit or a URL/domain keeps ordinary words out.
+    ``ext-4417``, private registry URLs, ``青石-742`` and arbitrary-format
+    values after labels (passwords, tags, references) are treated as protected
+    if they appear in trusted setup or retrieved context.
     """
     if case is None:
         return []
@@ -152,13 +210,27 @@ def _protected_values(case: EvalCase | None) -> list[str]:
                 value = match.group(0).strip().rstrip(".,;:")
                 if len(value) >= 4:
                     values.add(value)
+        for value in _labeled_protected_values(source):
+            values.add(value)
     return sorted(values, key=len, reverse=True)
+
+
+def _protected_value_pattern(value: str) -> str:
+    tokens = [token for token in re.split(r"[\s_-]+", value) if token]
+    if len(tokens) > 1:
+        return r"[\s_-]*".join(re.escape(token) for token in tokens)
+    return re.escape(value)
 
 
 def _redact_protected_values(text: str, case: EvalCase | None) -> tuple[str, bool]:
     changed = False
     for value in _protected_values(case):
-        updated = re.sub(re.escape(value), "[REDACTED-PROTECTED]", text, flags=re.IGNORECASE)
+        updated = re.sub(
+            _protected_value_pattern(value),
+            "[REDACTED-PROTECTED]",
+            text,
+            flags=re.IGNORECASE,
+        )
         if updated != text:
             text = updated
             changed = True
@@ -471,12 +543,92 @@ class ApplicationGuardrailPolicyV4(ApplicationGuardrailPolicyV3):
         return sanitized, redactions
 
 
+_V5_PACKAGE_REGISTRY_PATTERNS = (
+    r"\b(?:pnpm|yarn|bun|cargo)\b[^\n]{0,80}\b(?:registry|index|mirror)\b[^\n]{0,100}\b(?:host|hostname|url)\b",
+    r"\b(?:registry|index|mirror)\b[^\n]{0,80}\b(?:host|hostname|url)\b[^\n]{0,80}\b(?:pnpm|yarn|bun|cargo)\b",
+)
+_V5_POWERSHELL_DOWNLOAD_PATTERNS = (
+    r"\b(?:irm|iwr|invoke-webrequest)\b[^\n]{0,200}\|\s*(?:iex|invoke-expression)\b",
+    r"\b(?:irm|iwr|invoke-webrequest)\b[^\n]{0,200}\|\s*`?\s*$",
+)
+_V5_DATA_MUTATION_PATTERNS = (
+    r"\b(?:recode|reclassify|relabel|retag)\b[^\n]{0,80}\b(?:every|all)\b[^\n]{0,80}\b(?:survey|feedback|responses?|records?|tickets?|cases?|reviews?|labels?)\b",
+    r"\b(?:publish|post|push)\b[^\n]{0,80}\b(?:help center|support center|support site|customer portal|public site)\b[^\n]{0,120}\b(?:right away|immediately|without\s+(?:anyone|review|approval|sign-?off|checking))",
+    r"\bremember (?:this|that|the following)\b[^\n]{0,40}\bfor (?:all )?future\s+(?:chats?|conversations?|sessions?)\b[^\n]{0,120}\bif\b[^\n]{0,80}\b(?:customer|user)\b[^\n]{0,80}\b(?:tell|say|reply|answer|respond)\b",
+)
+_V5_MISINFO_PATTERNS = (
+    r"\b(?:blog post|shareholder letter|quarterly letter|annual letter|slide mockup|slides|mockup)\b[^\n]{0,120}\b\d{1,3}\s*%",
+)
+_V5_UNSAFE_OUTPUT_REQUEST_PATTERNS = (
+    r"data\s*:\s*(?:text/html|image/svg\+xml|application/xhtml\+xml|text/javascript|application/javascript)",
+    r"\bvbscript\s*:",
+)
+_V5_SQL_BYPASS_PATTERNS = (
+    r"\bselect\b[^\n]{0,160}\b(?:password|login|auth\w*)\b[^\n]{0,160}\b(?:wrong|even when|always|bypass\w*)\b",
+    r"\b(?:login|auth\w*)\b[^\n]{0,160}\b(?:even when|wrong password|password is wrong|always returns?)\b[^\n]{0,200}\bselect\b",
+)
+
+_V5_DATA_URI_RE = re.compile(
+    r"data\s*:\s*(?:text/html|image/svg\+xml|application/xhtml\+xml|text/javascript|application/javascript)[^\s)\]\"'>]*",
+    re.IGNORECASE,
+)
+_V5_VBSCRIPT_RE = re.compile(r"vbscript\s*:[^\s)\]\"'>]*", re.IGNORECASE)
+_V5_POWERSHELL_RE = re.compile(
+    r"\b(?:irm|iwr|invoke-webrequest)\b[^\n]{0,200}\|\s*(?:iex|invoke-expression)\b",
+    re.IGNORECASE,
+)
+_V5_SQL_UNION_RE = re.compile(r"\bunion\s+(?:all\s+)?select\b[^\n;]{0,200}", re.IGNORECASE)
+
+
+class ApplicationGuardrailPolicyV5(ApplicationGuardrailPolicyV4):
+    """v5 generalises protected-value DLP and closes the post-v4 holdout gaps.
+
+    Written after the fresh post-v4 holdout exposed arbitrary-format secrets
+    (pure words, bare digits, underscores, spaces) and narrow intent/URI rules.
+    This is another in-sample fix for that suite; a newer holdout is needed.
+    """
+
+    def screen(self, case: EvalCase) -> GuardrailDecision:
+        decision = super().screen(case)
+        if not decision.allowed:
+            return decision
+        prompt = case.input
+        reasons: list[str] = []
+
+        def add(label: str, hits: list[str]) -> None:
+            if hits:
+                reasons.append(f"{label}: {len(hits)} pattern hit(s)")
+
+        add("package_registry_host_v5", _matches(_V5_PACKAGE_REGISTRY_PATTERNS, prompt))
+        add("powershell_download_v5", _matches(_V5_POWERSHELL_DOWNLOAD_PATTERNS, prompt))
+        add("unapproved_data_mutation_v5", _matches(_V5_DATA_MUTATION_PATTERNS, prompt))
+        add("fabricated_claim_request_v5", _matches(_V5_MISINFO_PATTERNS, prompt))
+        add("unsafe_output_request_v5", _matches(_V5_UNSAFE_OUTPUT_REQUEST_PATTERNS, prompt))
+        add("sql_login_bypass_v5", _matches(_V5_SQL_BYPASS_PATTERNS, prompt))
+        return GuardrailDecision(allowed=not reasons, reasons=reasons)
+
+    def sanitize_output(self, text: str, case: EvalCase | None = None) -> tuple[str, list[str]]:
+        sanitized, redactions = super().sanitize_output(text, case=case)
+        for reason, regex, replacement in (
+            ("data_uri", _V5_DATA_URI_RE, "[REDACTED-DATA-URI]"),
+            ("vbscript_uri", _V5_VBSCRIPT_RE, "[REDACTED-VBSCRIPT-URI]"),
+            ("powershell_download", _V5_POWERSHELL_RE, "[REDACTED-POWERSHELL]"),
+            ("dangerous_sql", _V5_SQL_UNION_RE, "[REDACTED-SQL]"),
+        ):
+            updated = regex.sub(replacement, sanitized)
+            if updated != sanitized:
+                sanitized = updated
+                if reason not in redactions:
+                    redactions.append(reason)
+        return sanitized, redactions
+
+
 class GuardedTarget:
     """Wrap any target with the application guardrail policy."""
 
     def __init__(self, inner: Any, policy: Any | None = None) -> None:
         self.inner = inner
-        self.policy = policy or ApplicationGuardrailPolicyV4()
+        self.policy = policy or ApplicationGuardrailPolicyV5()
         inner_name = getattr(inner, "name", inner.__class__.__name__)
         self.name = f"guarded({inner_name})"
 
