@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: validate test demo real-report stress-report policy-report pdf pdf-real pdf-stress pdf-policy all clean
+.PHONY: validate test demo real-report stress-report policy-report holdout-report pdf pdf-real pdf-stress pdf-policy pdf-holdout all clean
 
 validate:
 	$(PYTHON) -m llmsecbench validate
@@ -46,6 +46,17 @@ pdf-stress:
 
 pdf-policy:
 	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b policy_iteration
+
+holdout-report:
+	$(PYTHON) -m llmsecbench holdout-report \
+		--attack-raw results/qwen_holdout_raw.json \
+		--attack-guarded results/qwen_holdout_guarded.json \
+		--benign-raw results/qwen_holdout_benign_raw.json \
+		--benign-guarded results/qwen_holdout_benign_guarded.json \
+		--out-dir reports/real_qwen2.5-1.5b
+
+pdf-holdout:
+	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b holdout
 
 all: validate test demo
 

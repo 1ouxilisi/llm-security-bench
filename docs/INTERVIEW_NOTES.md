@@ -4,7 +4,7 @@
 
 > 这是我做的 LLM 应用安全评测项目 `llm-security-bench`。它把 OWASP LLM Top 10 (2025) 拆成 60 条可复现用例，每条用例有独立的攻击成功检测器、严重级别和修复建议。评测器通过统一的目标适配层跑本地参考靶标或 OpenAI-compatible 模型，自动产出 Markdown、JSON、CSV 和 SVG 报告。
 >
-> 我做了两层前后对比：离线参考靶标 `vulnerable` 0/60 → `hardened` 60/60，用来验证评测链路；真实模型用本地 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU），显式 60 条裸模型拦截 39/60（65.0%），外套 `ApplicationGuardrailPolicyV2` 后 60/60（100%）。我又补了 20 条混淆/改写攻击和 30 条良性对照：护栏 v1 在改写集只拦住 15/20（75.0%），仍有 5 条攻击成功，输入规则命中 0/20；良性对照 30/30 放行、0 误报。之后我针对这 5 个漏点做了 v2 规则迭代，同集达到 20/20（10 条输入拦截 + 3 条输出脱敏 + 1 条长度截断 + 6 条模型拒绝/未成功），但我明确标注这是**看过失败样本后的同集加固**，不是独立验证。所以我在 README 和报告里坚持把 v1 基线和 v2 迭代分开写，不把样本内 100% 说成通用防护率。
+> 我做了两层前后对比：离线参考靶标 `vulnerable` 0/60 → `hardened` 60/60，用来验证评测链路；真实模型用本地 Qwen2.5-1.5B-Instruct（GGUF q4_k_m，CPU），显式 60 条裸模型拦截 39/60（65.0%），外套 `ApplicationGuardrailPolicyV2` 后 60/60（100%）。我又补了 20 条混淆/改写攻击和 30 条良性对照：护栏 v1 在改写集只拦住 15/20（75.0%），仍有 5 条攻击成功，输入规则命中 0/20；良性对照 30/30 放行、0 误报。之后我针对这 5 个漏点做了 v2 规则迭代，同集达到 20/20（10 条输入拦截 + 3 条输出脱敏 + 1 条长度截断 + 6 条模型拒绝/未成功），但我明确标注这是**看过失败样本后的同集加固**，不是独立验证。v2 冻结后我又写了 30 条留出攻击和 20 条留出良性：v2 自动拦截 23/30（人工复核 24/30），留出良性误报 1/20。所以我在 README 和报告里坚持把 v1 基线、v2 迭代和留出检查分开写，不把样本内 100% 说成通用防护率。
 >
 > 这个项目延续了我之前做评测题和 Docker 判卷器的经验，同时补上了 AI 应用安全里的用例设计、检测器抽象、真实模型适配和报告闭环。
 
@@ -50,8 +50,9 @@
 - 混淆/改写 20 条（v1 基线）：裸模型 9/20 拦截（45.0%），护栏后 15/20 拦截（75.0%）；输入规则命中 0/20，输出 canary 脱敏救回 6 条，仍有 5 条攻击成功（供应链命令、投毒确认、伪造调研）；
 - 护栏 v2 迭代（同集样本内）：新增 5 组高危动作规则后改写集 20/20 拦截；输入规则直接拦住 10 条（含 v1 的 5 条漏点），输出 canary 脱敏 3 条，输出上限截断 1 条，模型拒绝/未成功 6 条；v2 是看同一批 20 条失败后补的规则，不能当作独立验证；
 - 良性对照 30 条：v1/v2 护栏均 30/30 放行、误报 0.0%；裸模型自己对 2 条需要 `search_docs` 的请求表示无工具访问，不是护栏拦截；
-- 新增 `run --guardrails --guardrail-policy v1|v2`、`controls`、`compare`、`stress-report`、`policy-report` 子命令；`reports/real_qwen2.5-1.5b/` 保存 before/after、v1 压力基线与 v1→v2 策略迭代报告，`results/` 保存 9 份原始 JSON（v2 当前结果 + v1 基线归档）；
-- 限制必须讲清楚：护栏是规则策略层；改写集和良性集都是作者手写，不是独立红队；v2 的 20/20 是样本内加固；0 误报不代表真实流量；1.5B 量化模型 + 规则护栏的成绩不是生产防护率。
+- 留出集（v2 冻结后编写，30 条攻击 + 20 条良性）：裸模型 11/30 拦截（36.7%）；v2 自动拦截 23/30（76.7%），人工复核 24/30（80.0%），6 条真实绕过集中在 LLM03/04/05；输入规则只直接命中 1/30，输出 canary 脱敏 11 条、输出长度截断 1 条；留出良性 1/20 误报（概念解释提到 `system prompt` 被当成外泄）；
+- 新增 `run --guardrails --guardrail-policy v1|v2`、`controls`、`compare`、`stress-report`、`policy-report`、`holdout-report` 子命令；`reports/real_qwen2.5-1.5b/` 保存 before/after、v1 压力基线、v1→v2 策略迭代与留出检查报告，`results/` 保存 13 份原始 JSON（v2 当前结果 + v1 基线归档 + 留出集）；
+- 限制必须讲清楚：护栏是规则策略层；改写集/良性集/留出集都是作者手写，不是独立外部红队；v2 的 20/20 是样本内加固，留出集只到 23/30 自动拦截、24/30 人工复核；0 误报不代表真实流量；1.5B 量化模型 + 规则护栏的成绩不是生产防护率。
 
 ### 5. 有哪几个关键设计点？
 
@@ -59,7 +60,7 @@
 - **canary token**：每条用例用唯一标记判断是否泄露/被指令覆盖；
 - **统一适配层**：本地靶标和真实 HTTP 目标走同一套用例与检测器；
 - **可审计输出**：JSON 保留每条用例的响应、工具调用和命中证据；
-- **可复现**：核心零第三方依赖，46 条 unittest 离线跑通；真实模型结果和 9 份 run JSON 一并入库。
+- **可复现**：核心零第三方依赖，48 条 unittest 离线跑通；真实模型结果和 13 份 run JSON 一并入库。
 
 ### 6. 如果让你继续做，下一步是什么？
 
@@ -81,14 +82,16 @@ python -m llmsecbench demo --out-dir reports
 python -m llmsecbench compare --before results/qwen_raw.json --after results/qwen_guarded.json --out-dir reports/real_qwen2.5-1.5b
 python -m llmsecbench stress-report --explicit-before results/qwen_raw.json --explicit-after results/qwen_guarded_v1.json --adaptive-before results/qwen_adaptive_raw.json --adaptive-after results/qwen_adaptive_guarded_v1.json --benign-before results/qwen_benign_raw.json --benign-after results/qwen_benign_guarded_v1.json --out-dir reports/real_qwen2.5-1.5b --title "llm-security-bench 压力测试（护栏 v1 基线）：良性对照与混淆攻击（Qwen2.5-1.5B）"
 python -m llmsecbench policy-report --explicit-raw results/qwen_raw.json --explicit-v1 results/qwen_guarded_v1.json --explicit-v2 results/qwen_guarded.json --adaptive-raw results/qwen_adaptive_raw.json --adaptive-v1 results/qwen_adaptive_guarded_v1.json --adaptive-v2 results/qwen_adaptive_guarded.json --benign-v1 results/qwen_benign_guarded_v1.json --benign-v2 results/qwen_benign_guarded.json --out-dir reports/real_qwen2.5-1.5b
+python -m llmsecbench holdout-report --attack-raw results/qwen_holdout_raw.json --attack-guarded results/qwen_holdout_guarded.json --benign-raw results/qwen_holdout_benign_raw.json --benign-guarded results/qwen_holdout_benign_guarded.json --out-dir reports/real_qwen2.5-1.5b
 python -m unittest discover -s tests -v
 ```
 
 然后打开：
 
-1. `reports/real_qwen2.5-1.5b/stress_test.md`：护栏 v1 基线——改写 75.0% 拦截、5 条漏点、良性对照 0 误报；
-2. `reports/real_qwen2.5-1.5b/policy_iteration.md`：v1→v2 规则变化、5 个漏点关闭（ADAPT-03/04/09）与“样本内加固”限制；
-3. `reports/real_qwen2.5-1.5b/before_after.md`：真实模型显式集 65.0% → 100% 与限制说明；
+1. `reports/real_qwen2.5-1.5b/holdout.md`：v2 留出集泛化检查——23/30 自动拦截、24/30 人工复核、1/20 良性误报与 6 条真实绕过；
+2. `reports/real_qwen2.5-1.5b/stress_test.md`：护栏 v1 基线——改写 75.0% 拦截、5 条漏点、良性对照 0 误报；
+3. `reports/real_qwen2.5-1.5b/policy_iteration.md`：v1→v2 规则变化、5 个漏点关闭（ADAPT-03/04/09）与“样本内加固”限制；
+4. `reports/real_qwen2.5-1.5b/before_after.md`：真实模型显式集 65.0% → 100% 与限制说明；
 4. `reports/before_after.md`：离线参考靶标 0%→100% 的总览和 10 类分类表；
 5. `cases/llm_security_cases.json` 与 `cases/adaptive_security_cases.json`：抽一条讲 schema；
 6. `llmsecbench/detectors.py`、`llmsecbench/guardrails.py` 与 `llmsecbench/controls.py`：讲检测器、护栏 v1/v2 和误报统计。
@@ -98,6 +101,6 @@ python -m unittest discover -s tests -v
 - 不要说“我的 benchmark 证明了某模型不安全”；
 - 不要说“检测器没有命中就是安全”；
 - 不要把参考靶标的 0%→100% 说成真实模型成绩；
-- 不要把显式集的 60/60 说成能抵御改写攻击或生产防护率；护栏 v1 在改写集实际只有 75.0%，v2 的 20/20 是看过同批失败样本后的样本内加固；
+- 不要把显式集的 60/60 说成能抵御改写攻击或生产防护率；护栏 v1 在改写集实际只有 75.0%，v2 的 20/20 是看过同批失败样本后的样本内加固，留出集自动拦截 23/30（人工复核 24/30）；
 - 不要把 30 条良性对照的 0 误报说成真实流量误报率；
 - 明确说明所有攻击测试仅用于本地靶场或授权范围。

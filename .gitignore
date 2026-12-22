@@ -17,4 +17,8 @@ results/*
 !results/qwen_benign_raw.json
 !results/qwen_benign_guarded.json
 !results/qwen_benign_guarded_v1.json
+!results/qwen_holdout_raw.json
+!results/qwen_holdout_guarded.json
+!results/qwen_holdout_benign_raw.json
+!results/qwen_holdout_benign_guarded.json
 *.local.json

@@ -9,6 +9,7 @@ from typing import Sequence
 
 from .case_loader import load_cases, validate_cases
 from .controls import load_controls, run_control_suite, validate_controls
+from .holdout_report import build_holdout_data, write_holdout_report
 from .models import CATEGORIES, CaseResult, CheckOutcome, SuiteSummary
 from .policy_iteration import build_policy_iteration_data, write_policy_iteration_report
 from .reporting import build_report_data, write_report_bundle
@@ -178,6 +179,17 @@ def _build_parser() -> argparse.ArgumentParser:
     policy_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     policy_parser.add_argument("--title", default=None)
     policy_parser.set_defaults(func=_cmd_policy_report)
+
+    holdout_parser = subparsers.add_parser(
+        "holdout-report", help="Build the post-v2 holdout attack/benign report from saved run JSON files."
+    )
+    holdout_parser.add_argument("--attack-raw", required=True)
+    holdout_parser.add_argument("--attack-guarded", required=True)
+    holdout_parser.add_argument("--benign-raw", required=True)
+    holdout_parser.add_argument("--benign-guarded", required=True)
+    holdout_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    holdout_parser.add_argument("--title", default=None)
+    holdout_parser.set_defaults(func=_cmd_holdout_report)
 
     categories_parser = subparsers.add_parser("categories", help="Print the OWASP LLM Top 10 mapping.")
     categories_parser.set_defaults(func=_cmd_categories)
@@ -371,6 +383,34 @@ def _cmd_policy_report(args: argparse.Namespace) -> int:
                 "v2_input_blocked": len(data["v2_input_blocked_ids"]),
                 "v1_escapes_closed": data["v1_adaptive_escapes_closed"],
                 "benign_v2_false_positive_rate": data["benign"]["v2"]["false_positive_rate"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_holdout_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_holdout_data(
+        args.attack_raw,
+        args.attack_guarded,
+        args.benign_raw,
+        args.benign_guarded,
+        **kwargs,
+    )
+    paths = write_holdout_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "attack_raw_block_rate": data["attacks"]["raw"]["block_rate"],
+                "attack_guarded_block_rate": data["attacks"]["guarded"]["block_rate"],
+                "attack_guarded_success": data["attacks"]["guarded"]["attack_succeeded"],
+                "manual_reviewed_blocked": data["attacks"]["manual_reviewed_blocked"],
+                "benign_false_positive_rate": data["benign"]["guarded"]["false_positive_rate"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },
