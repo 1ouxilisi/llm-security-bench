@@ -1,5 +1,7 @@
 # llm-security-bench 作品讲解与面试口径
 
+> 更短的一页纸版本与 3 分钟逐字稿：`reports/project_brief/llm-security-bench_brief.md`（PDF 同名）。
+
 ## 60 秒版本
 
 > 这是我做的 LLM 应用安全评测项目 `llm-security-bench`。它把 OWASP LLM Top 10 (2025) 拆成 60 条可复现用例，每条用例有独立的攻击成功检测器、严重级别和修复建议。评测器通过统一的目标适配层跑本地参考靶标或 OpenAI-compatible 模型，自动产出 Markdown、JSON、CSV 和 SVG 报告。

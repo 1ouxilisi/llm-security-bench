@@ -19,6 +19,8 @@
 >
 > 所有测试仅应在自己的靶场、授权测试环境或企业明确授权的范围内进行。
 
+> **作品收口材料**：项目一页纸 + 3 分钟面试讲法见 `reports/project_brief/llm-security-bench_brief.md`（PDF 同名）。对外统一口径：v5 冻结后盲测 29/50（58.0%）、良性误报 3/50（6.0%），多模型 0.5B/1.5B/3B 分别 27/29/31。
+
 ## 快速开始
 
 ```bash
@@ -476,7 +478,7 @@ llm-security-bench/
 ├── scripts/export_pdf.sh             # 可选：Markdown → HTML/PDF（目录 + 文件名主干）
 ├── tests/                            # 70 条离线单测（含护栏 v1/v2/v3/v4/v5、对照、各轮与盲测/多模型报告）
 ├── results/                          # 54 份真实模型 run JSON（v5 当前结果 + v1/v2/v3/v4 归档 + 三套留出集 + v5 盲测 + 0.5B/3B 多模型复核）
-├── reports/                          # fixture 报告 + real_qwen2.5-1.5b/ 迭代与盲测 + real_qwen2.5-multimodel/ 跨模型复核
+├── reports/                          # fixture 报告 + real_qwen2.5-1.5b/ 迭代与盲测 + real_qwen2.5-multimodel/ 跨模型复核 + project_brief/ 面试一页纸
 ├── docs/INTERVIEW_NOTES.md         # 作品讲解与面试口径
 ├── docs/report.css                 # 报告打印样式
 ├── Dockerfile
