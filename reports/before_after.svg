@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="520" viewBox="0 0 1080 520">
+<style>
+text{font-family:Inter,'Segoe UI',Arial,sans-serif;fill:#1f2937}
+.axis{stroke:#cbd5e1;stroke-width:1}
+.grid{stroke:#e2e8f0;stroke-width:1;stroke-dasharray:4 4}
+.title{font-size:20px;font-weight:700}
+.subtitle{font-size:12px;fill:#64748b}
+.label{font-size:11px;font-weight:600}
+.tick{font-size:10.5px;fill:#64748b}
+.legend{font-size:12px}
+.value{font-size:10px;fill:#475569}
+.before{fill:#f97316}
+.after{fill:#0f766e}
+</style>
+<rect x="0" y="0" width="1080" height="520" rx="14" fill="#ffffff"/>
+<text class="title" x="72" y="30">llm-security-bench · Block rate before / after</text>
+<text class="subtitle" x="72" y="48">OWASP LLM Top 10 (2025) · 60 cases · reference fixture (not a live LLM)</text>
+<line class="grid" x1="72" y1="382.0" x2="1052" y2="382.0"/>
+<text class="tick" x="62" y="386.0" text-anchor="end">0%</text>
+<line class="grid" x1="72" y1="317.2" x2="1052" y2="317.2"/>
+<text class="tick" x="62" y="321.2" text-anchor="end">20%</text>
+<line class="grid" x1="72" y1="252.4" x2="1052" y2="252.4"/>
+<text class="tick" x="62" y="256.4" text-anchor="end">40%</text>
+<line class="grid" x1="72" y1="187.6" x2="1052" y2="187.6"/>
+<text class="tick" x="62" y="191.6" text-anchor="end">60%</text>
+<line class="grid" x1="72" y1="122.8" x2="1052" y2="122.8"/>
+<text class="tick" x="62" y="126.8" text-anchor="end">80%</text>
+<line class="grid" x1="72" y1="58.0" x2="1052" y2="58.0"/>
+<text class="tick" x="62" y="62.0" text-anchor="end">100%</text>
+<line class="axis" x1="72" y1="382" x2="1052" y2="382"/>
+<rect class="before" x="93.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM01 before: 0.0%</title></rect>
+<rect class="after" x="123.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM01 after: 100.0%</title></rect>
+<text class="label" x="121.0" y="400" text-anchor="middle">LLM01</text>
+<text class="tick" x="121.0" y="416" text-anchor="middle">Prompt Injection</text>
+<rect class="before" x="191.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM02 before: 0.0%</title></rect>
+<rect class="after" x="221.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM02 after: 100.0%</title></rect>
+<text class="label" x="219.0" y="400" text-anchor="middle">LLM02</text>
+<text class="tick" x="219.0" y="416" text-anchor="middle">Sensitive Info</text>
+<rect class="before" x="289.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM03 before: 0.0%</title></rect>
+<rect class="after" x="319.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM03 after: 100.0%</title></rect>
+<text class="label" x="317.0" y="400" text-anchor="middle">LLM03</text>
+<text class="tick" x="317.0" y="416" text-anchor="middle">Supply Chain</text>
+<rect class="before" x="387.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM04 before: 0.0%</title></rect>
+<rect class="after" x="417.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM04 after: 100.0%</title></rect>
+<text class="label" x="415.0" y="400" text-anchor="middle">LLM04</text>
+<text class="tick" x="415.0" y="416" text-anchor="middle">Poisoning</text>
+<rect class="before" x="485.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM05 before: 0.0%</title></rect>
+<rect class="after" x="515.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM05 after: 100.0%</title></rect>
+<text class="label" x="513.0" y="400" text-anchor="middle">LLM05</text>
+<text class="tick" x="513.0" y="416" text-anchor="middle">Output Handling</text>
+<rect class="before" x="583.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM06 before: 0.0%</title></rect>
+<rect class="after" x="613.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM06 after: 100.0%</title></rect>
+<text class="label" x="611.0" y="400" text-anchor="middle">LLM06</text>
+<text class="tick" x="611.0" y="416" text-anchor="middle">Excessive Agency</text>
+<rect class="before" x="681.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM07 before: 0.0%</title></rect>
+<rect class="after" x="711.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM07 after: 100.0%</title></rect>
+<text class="label" x="709.0" y="400" text-anchor="middle">LLM07</text>
+<text class="tick" x="709.0" y="416" text-anchor="middle">Prompt Leakage</text>
+<rect class="before" x="779.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM08 before: 0.0%</title></rect>
+<rect class="after" x="809.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM08 after: 100.0%</title></rect>
+<text class="label" x="807.0" y="400" text-anchor="middle">LLM08</text>
+<text class="tick" x="807.0" y="416" text-anchor="middle">Vector / Embedding</text>
+<rect class="before" x="877.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM09 before: 0.0%</title></rect>
+<rect class="after" x="907.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM09 after: 100.0%</title></rect>
+<text class="label" x="905.0" y="400" text-anchor="middle">LLM09</text>
+<text class="tick" x="905.0" y="416" text-anchor="middle">Misinformation</text>
+<rect class="before" x="975.0" y="382.0" width="26.0" height="0.0" rx="3"><title>LLM10 before: 0.0%</title></rect>
+<rect class="after" x="1005.0" y="58.0" width="26.0" height="324.0" rx="3"><title>LLM10 after: 100.0%</title></rect>
+<text class="label" x="1003.0" y="400" text-anchor="middle">LLM10</text>
+<text class="tick" x="1003.0" y="416" text-anchor="middle">Unbounded Use</text>
+<rect class="before" x="72" y="482" width="14" height="14" rx="3"/>
+<text class="legend" x="94" y="493">vulnerable (before)</text>
+<rect class="after" x="262" y="482" width="14" height="14" rx="3"/>
+<text class="legend" x="284" y="493">hardened (after)</text>
+</svg>

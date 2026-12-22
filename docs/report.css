@@ -1,0 +1,18 @@
+@page { size: A4; margin: 12mm 12mm 12mm 12mm; }
+body { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 9.8pt; line-height: 1.42; color: #1f2937; max-width: none; margin: 0; }
+h1 { font-size: 19pt; color: #0f172a; border-bottom: 3px solid #0f766e; padding-bottom: 6px; margin: 0 0 8px 0; }
+h2 { font-size: 12.5pt; color: #0f766e; margin: 13px 0 5px 0; border-left: 4px solid #0f766e; padding-left: 7px; break-after: avoid-page; }
+h3 { font-size: 11pt; color: #0f172a; }
+p { margin: 4px 0; }
+blockquote { background: #fff7ed; border-left: 4px solid #f97316; margin: 6px 0; padding: 6px 10px; color: #7c2d12; }
+table { width: 100%; border-collapse: collapse; margin: 6px 0 8px 0; font-size: 8.2pt; line-height: 1.32; }
+tr { page-break-inside: avoid; }
+th { background: #0f766e; color: #ffffff; font-weight: 600; text-align: left; }
+th, td { border: 1px solid #cbd5e1; padding: 3.5px 4.5px; vertical-align: top; }
+tr:nth-child(even) td { background: #f8fafc; }
+code { background: #f1f5f9; color: #0f172a; padding: 0 3px; border-radius: 3px; font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }
+pre { background: #0f172a; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; font-size: 8.2pt; line-height: 1.35; white-space: pre-wrap; break-inside: avoid; margin: 5px 0; }
+pre code { background: transparent; color: inherit; padding: 0; }
+img { width: 94%; max-width: 100%; display: block; margin: 4px auto 8px auto; }
+ul, ol { margin: 4px 0 4px 18px; }
+li { margin: 2px 0; }
