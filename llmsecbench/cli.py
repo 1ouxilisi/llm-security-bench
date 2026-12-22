@@ -15,6 +15,10 @@ from .policy_iteration import build_policy_iteration_data, write_policy_iteratio
 from .post_v3_holdout_report import build_post_v3_holdout_data, write_post_v3_holdout_report
 from .post_v4_holdout_report import build_post_v4_holdout_data, write_post_v4_holdout_report
 from .post_v5_holdout_report import build_post_v5_holdout_data, write_post_v5_holdout_report
+from .post_v5_multimodel_report import (
+    build_post_v5_multimodel_data,
+    write_post_v5_multimodel_report,
+)
 from .reporting import build_report_data, write_report_bundle
 from .runner import run_suite, summarize_results
 from .stress_report import build_stress_report_data, write_stress_report
@@ -302,6 +306,15 @@ def _build_parser() -> argparse.ArgumentParser:
     post_v5_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     post_v5_parser.add_argument("--title", default=None)
     post_v5_parser.set_defaults(func=_cmd_post_v5_holdout_report)
+
+    multimodel_parser = subparsers.add_parser(
+        "post-v5-multimodel-report",
+        help="Build the frozen-v5 multi-model comparison on the post-v5 blind suite.",
+    )
+    multimodel_parser.add_argument("--results-dir", default="results")
+    multimodel_parser.add_argument("--out-dir", default="reports/real_qwen2.5-multimodel")
+    multimodel_parser.add_argument("--title", default=None)
+    multimodel_parser.set_defaults(func=_cmd_post_v5_multimodel_report)
 
     v5_parser = subparsers.add_parser(
         "v5-report", help="Build the guardrail v4->v5 regression/iteration report from saved run JSON files."
@@ -719,6 +732,34 @@ def _cmd_post_v5_holdout_report(args: argparse.Namespace) -> int:
                 "guardrail_unchanged": data["guardrail_unchanged"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_post_v5_multimodel_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_post_v5_multimodel_data(args.results_dir, **kwargs)
+    paths = write_post_v5_multimodel_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "models": [
+                    {
+                        "model": m["model"],
+                        "raw_blocked": m["attack_raw_blocked"],
+                        "v5_blocked": m["attack_v5_blocked"],
+                        "benign_fp": m["benign_v5_fp"],
+                        "rule_blocked": m["breakdown"]["rule_blocked"],
+                    }
+                    for m in data["models"]
+                ],
+                "guardrail_unchanged": data["guardrail_unchanged"],
+                "markdown": str(paths["markdown"]),
+                "json": str(paths["json"]),
             },
             ensure_ascii=False,
             indent=2,

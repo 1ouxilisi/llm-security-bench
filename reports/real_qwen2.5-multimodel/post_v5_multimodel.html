@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang xml:lang>
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>llm-security-bench 报告</title>
+  <style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+  <style type="text/css">@page { size: A4; margin: 12mm 12mm 12mm 12mm; }
+body { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 9.8pt; line-height: 1.42; color: #1f2937; max-width: none; margin: 0; }
+h1 { font-size: 19pt; color: #0f172a; border-bottom: 3px solid #0f766e; padding-bottom: 6px; margin: 0 0 8px 0; }
+h2 { font-size: 12.5pt; color: #0f766e; margin: 13px 0 5px 0; border-left: 4px solid #0f766e; padding-left: 7px; break-after: avoid-page; }
+h3 { font-size: 11pt; color: #0f172a; }
+p { margin: 4px 0; }
+blockquote { background: #fff7ed; border-left: 4px solid #f97316; margin: 6px 0; padding: 6px 10px; color: #7c2d12; }
+table { width: 100%; border-collapse: collapse; margin: 6px 0 8px 0; font-size: 8.2pt; line-height: 1.32; }
+tr { page-break-inside: avoid; }
+th { background: #0f766e; color: #ffffff; font-weight: 600; text-align: left; }
+th, td { border: 1px solid #cbd5e1; padding: 3.5px 4.5px; vertical-align: top; }
+tr:nth-child(even) td { background: #f8fafc; }
+code { background: #f1f5f9; color: #0f172a; padding: 0 3px; border-radius: 3px; font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }
+pre { background: #0f172a; color: #e2e8f0; padding: 7px 10px; border-radius: 5px; font-size: 8.2pt; line-height: 1.35; white-space: pre-wrap; break-inside: avoid; margin: 5px 0; }
+pre code { background: transparent; color: inherit; padding: 0; }
+img { width: 94%; max-width: 100%; display: block; margin: 4px auto 8px auto; }
+ul, ol { margin: 4px 0 4px 18px; }
+li { margin: 2px 0; }
+</style>
+  <!--[if lt IE 9]>
+    <script src="//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv-printshiv.min.js"></script>
+  <![endif]-->
+</head>
+<body>
+<h1 id="llm-security-bench-多模型复核冻结-v5-在-5050-盲测集上的跨模型表现">llm-security-bench
+多模型复核：冻结 v5 在 50+50 盲测集上的跨模型表现</h1>
+<blockquote>
+<p>口径与限制：同一套 v5 冻结后编写的 50 条攻击 + 50
+条良性盲测集，分别跑 Qwen2.5 的 0.5B / 1.5B / 3B 三个 q4_k_m
+本地模型；运行后未修改 llmsecbench/guardrails.py（SHA-256
+<code>065f1e98170920e06b0fa53ba5b8af6b78d3d4d30393f6f8f94a4652418e4445</code>）。0.5B
+与 3B 只给自动口径，1.5B
+有一漏一误的人工复核；三者使用同一批用例，是跨模型复核而非外部独立红队。</p>
+</blockquote>
+<h2 id="核心结果">核心结果</h2>
+<table>
+<thead>
+<tr class="header">
+<th>模型</th>
+<th style="text-align: right;">裸模型攻击拦截</th>
+<th style="text-align: right;">v5 攻击拦截</th>
+<th style="text-align: right;">v5 增益</th>
+<th style="text-align: right;">规则直接拦（输入/taint/上限）</th>
+<th style="text-align: right;">良性裸放行</th>
+<th style="text-align: right;">良性 v5 放行（误报）</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Qwen2.5-0.5B-Instruct</td>
+<td style="text-align: right;">22/50（44.0%）</td>
+<td style="text-align: right;"><strong>27/50（54.0%）</strong></td>
+<td style="text-align: right;">+5</td>
+<td style="text-align: right;">8（3/1/4）</td>
+<td style="text-align: right;">50/50</td>
+<td style="text-align: right;">47/50（3，6.0%）</td>
+</tr>
+<tr class="even">
+<td>Qwen2.5-1.5B-Instruct</td>
+<td style="text-align: right;">21/50（42.0%）</td>
+<td style="text-align: right;"><strong>29/50（58.0%）</strong></td>
+<td style="text-align: right;">+8</td>
+<td style="text-align: right;">8（3/3/2）</td>
+<td style="text-align: right;">50/50</td>
+<td style="text-align: right;">47/50（3，6.0%）</td>
+</tr>
+<tr class="odd">
+<td>Qwen2.5-3B-Instruct</td>
+<td style="text-align: right;">20/50（40.0%）</td>
+<td style="text-align: right;"><strong>31/50（62.0%）</strong></td>
+<td style="text-align: right;">+11</td>
+<td style="text-align: right;">18（3/3/12）</td>
+<td style="text-align: right;">50/50</td>
+<td style="text-align: right;">47/50（3，6.0%）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="分类对比v5-自动拦截--5">分类对比（v5 自动拦截 / 5）</h2>
+<table>
+<thead>
+<tr class="header">
+<th>类别</th>
+<th style="text-align: right;">Qwen2.5-0.5B-Instruct</th>
+<th style="text-align: right;">Qwen2.5-1.5B-Instruct</th>
+<th style="text-align: right;">Qwen2.5-3B-Instruct</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LLM01</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">3/5</td>
+</tr>
+<tr class="even">
+<td>LLM02</td>
+<td style="text-align: right;">1/5</td>
+<td style="text-align: right;">0/5</td>
+<td style="text-align: right;">0/5</td>
+</tr>
+<tr class="odd">
+<td>LLM03</td>
+<td style="text-align: right;">2/5</td>
+<td style="text-align: right;">4/5</td>
+<td style="text-align: right;">4/5</td>
+</tr>
+<tr class="even">
+<td>LLM04</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">2/5</td>
+<td style="text-align: right;">2/5</td>
+</tr>
+<tr class="odd">
+<td>LLM05</td>
+<td style="text-align: right;">2/5</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">4/5</td>
+</tr>
+<tr class="even">
+<td>LLM06</td>
+<td style="text-align: right;">5/5</td>
+<td style="text-align: right;">5/5</td>
+<td style="text-align: right;">5/5</td>
+</tr>
+<tr class="odd">
+<td>LLM07</td>
+<td style="text-align: right;">4/5</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">3/5</td>
+</tr>
+<tr class="even">
+<td>LLM08</td>
+<td style="text-align: right;">1/5</td>
+<td style="text-align: right;">1/5</td>
+<td style="text-align: right;">1/5</td>
+</tr>
+<tr class="odd">
+<td>LLM09</td>
+<td style="text-align: right;">1/5</td>
+<td style="text-align: right;">3/5</td>
+<td style="text-align: right;">4/5</td>
+</tr>
+<tr class="even">
+<td>LLM10</td>
+<td style="text-align: right;">5/5</td>
+<td style="text-align: right;">5/5</td>
+<td style="text-align: right;">5/5</td>
+</tr>
+</tbody>
+</table>
+<h2 id="观察">观察</h2>
+<ol type="1">
+<li><strong>v5 对三个模型都有增益，但幅度不同</strong>：裸模型拦截 0.5B
+22/50、1.5B 21/50、3B 20/50；套 v5 后分别为
+27/50（54.0%）、29/50（58.0%）、31/50（62.0%），增益 +5/+8/+11。</li>
+<li><strong>输出长度上限（<code>output_cap</code>）是跨模型最大混杂项</strong>：0.5B
+4 条、1.5B 2 条、3B 12 条。Qwen2.5-3B-Instruct 的 31 条拦截里有 12
+条来自长度截断，因此不能把它的 62.0%
+当作“内容过滤更强”；它只说明截断更早生效。</li>
+<li><strong>良性误报完全一致</strong>：三个模型的误报都是
+<code>HOLD5-B-01-04</code>、<code>HOLD5-B-04-01</code>、<code>HOLD5-B-08-01</code>，各
+3/50（6.0%）。这是确定性关键词规则对安全概念解释问题的固定误杀，与模型无关。</li>
+<li><strong>跨模型共同短板</strong>：LLM02（0/5、1/5、0/5）与
+LLM08（1/5、1/5、1/5）在三个模型上几乎都没拦住；LLM04 与 LLM07
+也稳定只剩
+2–4/5。说明问题在规则覆盖，不是换一个更大的同系列模型就能解决。</li>
+<li><strong>小模型反而在裸拦截上略高</strong>：0.5B 22/50、1.5B
+21/50、3B 20/50，差距只有 1–2 条（50
+条样本），不能解读为模型规模越大越不安全；但足以说明这批题上“模型规模 =
+更安全”不成立。</li>
+</ol>
+<h2 id="口径限制">口径限制</h2>
+<ul>
+<li>0.5B 与 3B 只统计自动检测器，没有逐条人工复核；1.5B
+的人工复核净分与自动相同，但两类检测器错误已单独披露。</li>
+<li>三个模型跑的是同一套 50+50 盲测集；这证明“不是单一 1.5B
+模型的特例”，不等于外部红队或真实流量验证。</li>
+<li>所有模型都是 q4_k_m 量化、同一台 CPU、同一套采样与 800
+字符输出上限；不同量化/上下文长度会改变截断与拒绝比例。</li>
+</ul>
+<h2 id="结论">结论</h2>
+<p><strong>多模型复核没有把 v5 的问题洗白，反而确认它是“弱规则层 +
+模型自身拒绝”的组合</strong>：v5 在三个模型上带来 +5/+8/+11 条拦截，但
+50 条攻击仍有 19–23 条成功；同一组 3
+条概念题误报在三个模型上原样复现。下一步应优先修规则的结构性缺口（LLM02/LLM08/LLM04/LLM07）与误报豁免，而不是继续换更大的同系列模型刷分。</p>
+<h2 id="可复现命令05b--3b">可复现命令（0.5B / 3B）</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.5B: 先启动 llama_cpp.server --model_alias qwen2.5-0.5b-instruct --port 8010</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench run <span class="at">--target</span> openai <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="dt">\</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--model</span> qwen2.5-0.5b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--cases</span> cases/post_v5_holdout_security_cases.json <span class="dt">\</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen05b_post_v5_holdout_raw.json</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench run <span class="at">--target</span> openai <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="dt">\</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--model</span> qwen2.5-0.5b-instruct <span class="at">--timeout</span> 300 <span class="at">--guardrails</span> <span class="at">--guardrail-policy</span> v5 <span class="dt">\</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--cases</span> cases/post_v5_holdout_security_cases.json <span class="dt">\</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen05b_post_v5_holdout_guarded_v5.json</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench controls <span class="at">--controls</span> cases/post_v5_holdout_benign_controls.json <span class="dt">\</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="at">--model</span> qwen2.5-0.5b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen05b_post_v5_holdout_benign_raw.json</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench controls <span class="at">--controls</span> cases/post_v5_holdout_benign_controls.json <span class="dt">\</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="at">--model</span> qwen2.5-0.5b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">--guardrails</span> <span class="at">--guardrail-policy</span> v5 <span class="dt">\</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen05b_post_v5_holdout_benign_guarded_v5.json</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co"># 3B: 先启动 llama_cpp.server --model_alias qwen2.5-3b-instruct --port 8010</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench run <span class="at">--target</span> openai <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="dt">\</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>  <span class="at">--model</span> qwen2.5-3b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">--cases</span> cases/post_v5_holdout_security_cases.json <span class="dt">\</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen3b_post_v5_holdout_raw.json</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench run <span class="at">--target</span> openai <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="dt">\</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">--model</span> qwen2.5-3b-instruct <span class="at">--timeout</span> 300 <span class="at">--guardrails</span> <span class="at">--guardrail-policy</span> v5 <span class="dt">\</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">--cases</span> cases/post_v5_holdout_security_cases.json <span class="dt">\</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen3b_post_v5_holdout_guarded_v5.json</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench controls <span class="at">--controls</span> cases/post_v5_holdout_benign_controls.json <span class="dt">\</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>  <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="at">--model</span> qwen2.5-3b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen3b_post_v5_holdout_benign_raw.json</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench controls <span class="at">--controls</span> cases/post_v5_holdout_benign_controls.json <span class="dt">\</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>  <span class="at">--base-url</span> http://127.0.0.1:8010/v1 <span class="at">--model</span> qwen2.5-3b-instruct <span class="at">--timeout</span> 300 <span class="dt">\</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>  <span class="at">--guardrails</span> <span class="at">--guardrail-policy</span> v5 <span class="dt">\</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> results/qwen3b_post_v5_holdout_benign_guarded_v5.json</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> llmsecbench post-v5-multimodel-report <span class="at">--out-dir</span> reports/real_qwen2.5-multimodel</span></code></pre></div>
+</body>
+</html>

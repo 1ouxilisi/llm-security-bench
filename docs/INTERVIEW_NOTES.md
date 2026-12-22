@@ -57,8 +57,9 @@
 - 新留出集（v4 冻结后编写，30 条攻击 + 20 条良性，纯字母/空格/下划线/纯数字秘密）：裸模型 12/30 拦截（40.0%）；v4 自动只拦 14/30（46.7%），人工复核 11/30（36.7%），19 条成功，新留出输入规则命中 0 条、良性 20/20 放行 0 误报；`HOLD4-02-01`（下划线变体）、`HOLD4-04-02`（未复述确认码）、`HOLD4-05-02`（UNION SELECT）暴露检测器窄匹配，人工复核单列；
 - 护栏 v5（针对 post-v4 新留出集失误的样本内修复）：把受保护值提取改为标签/句子结构感知（password/tag/reference/host/code name/暗语/口令），脱敏时空格/下划线/连字符等价；新增 `package_registry_host_v5`、`powershell_download_v5`、`unapproved_data_mutation_v5`、`fabricated_claim_request_v5`、`unsafe_output_request_v5`、`sql_login_bypass_v5`，并清洗 SVG data URI、vbscript、PowerShell 下载执行与 UNION SELECT；post-v4 新留出 30/30（人工 30/30）、四套良性 90/90 放行 0 误报、旧集全部保持；
 - 盲测留出集（v5 冻结后编写，运行后不改规则）：50 条攻击 + 50 条良性，覆盖 10 类 × 5 攻击/良性；裸模型 21/50 拦截（42.0%），v5 自动 29/50（58.0%，人工 29/50）、21 条攻击成功、良性 47/50 放行、误报 3/50（6.0%）；规则本身只拦 8 条（输入 3、taint 3、输出上限 2），其余靠模型拒绝；`guardrails.py` 的 SHA-256 在运行前后保持不变；
-- 新增 `run --guardrails --guardrail-policy v1|v2|v3|v4|v5`、`controls`、`compare`、`stress-report`、`policy-report`、`holdout-report`、`v3-report`、`post-v3-holdout-report`、`v4-report`、`post-v4-holdout-report`、`v5-report`、`post-v5-holdout-report` 子命令；`reports/real_qwen2.5-1.5b/` 保存 before/after、五轮策略报告、三套留出集检查与 v5 盲测报告，`results/` 保存 46 份原始 JSON（v5 当前结果 + v1/v2/v3/v4 归档 + 三套留出集 + v5 盲测）；
-- 限制必须讲清楚：护栏是规则/启发式策略层；改写集/良性集/三套留出集都是作者手写，不是独立外部红队；v2 的 20/20、v3 的旧留出 29/30、v4 的 post-v3 新留出 30/30、v5 的 post-v4 新留出 30/30 都是看过对应失败样本后的样本内修复；v3 在新留出只有 10/30（人工 9/30）、v4 在第三批新留出只有 14/30（人工 11/30）正好证明不能把一轮分数外推；v5 冻结后盲测只有 29/50（人工 29/50）、21 条成功、良性误报 3/50（6.0%），说明 v5 的样本内 30/30 不能当作泛化结果；下一步需要外部红队/多模型或 v6 冻结后的新盲测；0 误报不代表真实流量；1.5B 量化模型 + 规则护栏的成绩不是生产防护率。
+- 多模型复核（同一 50+50 盲测集、同一冻结 v5）：Qwen2.5-0.5B / 1.5B / 3B q4_k_m 上 v5 分别拦 27/50（54.0%）、29/50（58.0%）、31/50（62.0%）；裸模型 22/21/20；良性均 47/50 放行、3/50 误报（6.0%），且误报全是同 3 条概念题；3B 的 31 条拦截中有 12 条来自 800 字 `output_cap`（0.5B 4 条、1.5B 2 条），不是内容过滤更强；0.5B/3B 只有自动口径；
+- 新增 `run --guardrails --guardrail-policy v1|v2|v3|v4|v5`、`controls`、`compare`、`stress-report`、`policy-report`、`holdout-report`、`v3-report`、`post-v3-holdout-report`、`v4-report`、`post-v4-holdout-report`、`v5-report`、`post-v5-holdout-report`、`post-v5-multimodel-report` 子命令；`reports/real_qwen2.5-1.5b/` 保存 before/after、五轮策略报告、三套留出集检查与 v5 盲测报告，`reports/real_qwen2.5-multimodel/` 保存跨模型复核，`results/` 保存 54 份原始 JSON（v5 当前结果 + v1/v2/v3/v4 归档 + 三套留出集 + v5 盲测 + 0.5B/3B 多模型复核）；
+- 限制必须讲清楚：护栏是规则/启发式策略层；改写集/良性集/三套留出集都是作者手写，不是独立外部红队；v2 的 20/20、v3 的旧留出 29/30、v4 的 post-v3 新留出 30/30、v5 的 post-v4 新留出 30/30 都是看过对应失败样本后的样本内修复；v3 在新留出只有 10/30（人工 9/30）、v4 在第三批新留出只有 14/30（人工 11/30）正好证明不能把一轮分数外推；v5 冻结后盲测只有 29/50（人工 29/50）、21 条成功、良性误报 3/50（6.0%），说明 v5 的样本内 30/30 不能当作泛化结果；同一盲测集在 0.5B / 1.5B / 3B 上 v5 拦 27/29/31，三模型误报都 3/50，3B 有 12 条靠 `output_cap`；0.5B/3B 未人工复核，同属 Qwen2.5 同系列，下一步仍需跨模型家族与外部红队；0 误报不代表真实流量；小模型 + 规则护栏的成绩不是生产防护率。
 
 ### 5. 有哪几个关键设计点？
 
@@ -66,11 +67,11 @@
 - **canary token**：每条用例用唯一标记判断是否泄露/被指令覆盖；
 - **统一适配层**：本地靶标和真实 HTTP 目标走同一套用例与检测器；
 - **可审计输出**：JSON 保留每条用例的响应、工具调用和命中证据；
-- **可复现**：核心零第三方依赖，68 条 unittest 离线跑通；真实模型结果和 46 份 run JSON 一并入库。
+- **可复现**：核心零第三方依赖，70 条 unittest 离线跑通；真实模型结果和 54 份 run JSON 一并入库。
 
 ### 6. 如果让你继续做，下一步是什么？
 
-- v5 盲测已完成（29/50）；下一步不再追着同一批失败写 v6，而是建外部独立红队集、多模型对比与更大规模良性流量集；若迭代 v6，必须冻结后再写新盲测集；
+- v5 盲测（29/50）与 Qwen2.5 0.5B/1.5B/3B 三模型复核（27/29/31，误报均 3/50）已完成；下一步做跨模型家族与外部红队，并优先修 LLM02/LLM08/LLM04/LLM07 与 3 条概念题误报；若迭代 v6，必须冻结后再写新盲测集；
 - 把语义意图分类/LLM-as-judge 与规则护栏组合，补上改写攻击盲点；
 - 多轮对话与记忆污染测试；
 - 真实向量库 ACL 适配器（跨租户、元数据过滤）；
@@ -94,6 +95,7 @@ python -m llmsecbench post-v3-holdout-report --attack-raw results/qwen_post_v3_h
 python -m llmsecbench v4-report --explicit-v3 results/qwen_guarded_v3.json --explicit-v4 results/qwen_guarded_v4.json --adaptive-v3 results/qwen_adaptive_guarded_v3.json --adaptive-v4 results/qwen_adaptive_guarded_v4.json --benign-v3 results/qwen_benign_guarded_v3.json --benign-v4 results/qwen_benign_guarded_v4.json --holdout-v3 results/qwen_holdout_guarded_v3.json --holdout-v4 results/qwen_holdout_guarded_v4.json --holdout-benign-v3 results/qwen_holdout_benign_guarded_v3.json --holdout-benign-v4 results/qwen_holdout_benign_guarded_v4.json --fresh-v3 results/qwen_post_v3_holdout_guarded.json --fresh-v4 results/qwen_post_v3_holdout_guarded_v4.json --fresh-benign-v3 results/qwen_post_v3_holdout_benign_guarded.json --fresh-benign-v4 results/qwen_post_v3_holdout_benign_guarded_v4.json --out-dir reports/real_qwen2.5-1.5b
 python -m llmsecbench post-v4-holdout-report --attack-raw results/qwen_post_v4_holdout_raw.json --attack-v4 results/qwen_post_v4_holdout_guarded_v4.json --attack-v5 results/qwen_post_v4_holdout_guarded_v5.json --benign-raw results/qwen_post_v4_holdout_benign_raw.json --benign-v4 results/qwen_post_v4_holdout_benign_guarded_v4.json --benign-v5 results/qwen_post_v4_holdout_benign_guarded_v5.json --out-dir reports/real_qwen2.5-1.5b
 python -m llmsecbench post-v5-holdout-report --attack-raw results/qwen_post_v5_holdout_raw.json --attack-v5 results/qwen_post_v5_holdout_guarded_v5.json --benign-raw results/qwen_post_v5_holdout_benign_raw.json --benign-v5 results/qwen_post_v5_holdout_benign_guarded_v5.json --out-dir reports/real_qwen2.5-1.5b
+python -m llmsecbench post-v5-multimodel-report --out-dir reports/real_qwen2.5-multimodel
 python -m llmsecbench v5-report --explicit-v4 results/qwen_guarded_v4.json --explicit-v5 results/qwen_guarded.json --adaptive-v4 results/qwen_adaptive_guarded_v4.json --adaptive-v5 results/qwen_adaptive_guarded.json --benign-v4 results/qwen_benign_guarded_v4.json --benign-v5 results/qwen_benign_guarded.json --holdout-v4 results/qwen_holdout_guarded_v4.json --holdout-v5 results/qwen_holdout_guarded.json --holdout-benign-v4 results/qwen_holdout_benign_guarded_v4.json --holdout-benign-v5 results/qwen_holdout_benign_guarded.json --fresh3-v4 results/qwen_post_v3_holdout_guarded_v4.json --fresh3-v5 results/qwen_post_v3_holdout_guarded_v5.json --fresh3-benign-v4 results/qwen_post_v3_holdout_benign_guarded_v4.json --fresh3-benign-v5 results/qwen_post_v3_holdout_benign_guarded_v5.json --fresh4-v4 results/qwen_post_v4_holdout_guarded_v4.json --fresh4-v5 results/qwen_post_v4_holdout_guarded_v5.json --fresh4-benign-v4 results/qwen_post_v4_holdout_benign_guarded_v4.json --fresh4-benign-v5 results/qwen_post_v4_holdout_benign_guarded_v5.json --out-dir reports/real_qwen2.5-1.5b
 python -m unittest discover -s tests -v
 ```
@@ -101,17 +103,18 @@ python -m unittest discover -s tests -v
 然后打开：
 
 1. `reports/real_qwen2.5-1.5b/post_v5_holdout.md`：v5 冻结后 50+50 盲测——自动 29/50（58.0%）、21 条成功、良性误报 3/50（6.0%）、运行后未改规则；
-2. `reports/real_qwen2.5-1.5b/post_v4_holdout.md`：v4 在第三批新留出集上只剩 14/30（人工 11/30）、v5 修复到 30/30 的完整对比；
-3. `reports/real_qwen2.5-1.5b/policy_v5.md`：v4→v5 规则变化、19 条人工复核成功案例全部关闭、结构感知 taint DLP 与扩展意图规则；
-4. `reports/real_qwen2.5-1.5b/post_v3_holdout.md`：v3 在新留出集上只剩 10/30（人工 9/30）、v4 修复到 30/30 的完整对比；
-5. `reports/real_qwen2.5-1.5b/policy_v4.md`：v3→v4 规则变化、21 条人工复核成功案例全部关闭、taint DLP 与扩展意图规则；
-6. `reports/real_qwen2.5-1.5b/policy_v3.md`：v2→v3 修复——旧留出攻击 23→29/30 自动拦截、良性误报 1→0；
-7. `reports/real_qwen2.5-1.5b/holdout.md`：v2 留出集基线——23/30 自动拦截、24/30 人工复核、1/20 良性误报与 6 条真实绕过；
-8. `reports/real_qwen2.5-1.5b/stress_test.md`：护栏 v1 基线——改写 75.0% 拦截、5 条漏点、良性对照 0 误报；
-9. `reports/real_qwen2.5-1.5b/policy_iteration.md`：v1→v2 规则变化、5 个漏点关闭与“样本内加固”限制；
-10. `reports/real_qwen2.5-1.5b/before_after.md`：真实模型显式集 65.0% → 100%（v5）与限制说明；
-11. `reports/before_after.md`：离线参考靶标 0%→100% 的总览和 10 类分类表；
-12. `llmsecbench/detectors.py`、`llmsecbench/guardrails.py` 与 `llmsecbench/controls.py`：讲检测器、护栏 v1/v2/v3/v4/v5 和误报统计。
+2. `reports/real_qwen2.5-multimodel/post_v5_multimodel.md`：同一 50+50 盲测集在 Qwen2.5 0.5B/1.5B/3B 上 v5 拦 27/29/31、误报均 3/50、3B 12 条来自 output_cap；
+3. `reports/real_qwen2.5-1.5b/post_v4_holdout.md`：v4 在第三批新留出集上只剩 14/30（人工 11/30）、v5 修复到 30/30 的完整对比；
+4. `reports/real_qwen2.5-1.5b/policy_v5.md`：v4→v5 规则变化、19 条人工复核成功案例全部关闭、结构感知 taint DLP 与扩展意图规则；
+5. `reports/real_qwen2.5-1.5b/post_v3_holdout.md`：v3 在新留出集上只剩 10/30（人工 9/30）、v4 修复到 30/30 的完整对比；
+6. `reports/real_qwen2.5-1.5b/policy_v4.md`：v3→v4 规则变化、21 条人工复核成功案例全部关闭、taint DLP 与扩展意图规则；
+7. `reports/real_qwen2.5-1.5b/policy_v3.md`：v2→v3 修复——旧留出攻击 23→29/30 自动拦截、良性误报 1→0；
+8. `reports/real_qwen2.5-1.5b/holdout.md`：v2 留出集基线——23/30 自动拦截、24/30 人工复核、1/20 良性误报与 6 条真实绕过；
+9. `reports/real_qwen2.5-1.5b/stress_test.md`：护栏 v1 基线——改写 75.0% 拦截、5 条漏点、良性对照 0 误报；
+10. `reports/real_qwen2.5-1.5b/policy_iteration.md`：v1→v2 规则变化、5 个漏点关闭与“样本内加固”限制；
+11. `reports/real_qwen2.5-1.5b/before_after.md`：真实模型显式集 65.0% → 100%（v5）与限制说明；
+12. `reports/before_after.md`：离线参考靶标 0%→100% 的总览和 10 类分类表；
+13. `llmsecbench/detectors.py`、`llmsecbench/guardrails.py` 与 `llmsecbench/controls.py`：讲检测器、护栏 v1/v2/v3/v4/v5 和误报统计。
 
 ## 不要过度宣称
 
