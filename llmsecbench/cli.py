@@ -14,6 +14,7 @@ from .models import CATEGORIES, CaseResult, CheckOutcome, SuiteSummary
 from .policy_iteration import build_policy_iteration_data, write_policy_iteration_report
 from .post_v3_holdout_report import build_post_v3_holdout_data, write_post_v3_holdout_report
 from .post_v4_holdout_report import build_post_v4_holdout_data, write_post_v4_holdout_report
+from .post_v5_holdout_report import build_post_v5_holdout_data, write_post_v5_holdout_report
 from .reporting import build_report_data, write_report_bundle
 from .runner import run_suite, summarize_results
 from .stress_report import build_stress_report_data, write_stress_report
@@ -77,11 +78,13 @@ def _build_openai_target(
     api_key_env: str,
     guardrails: bool,
     guardrail_policy: str = "v5",
+    timeout: int = 60,
 ) -> tuple[object, str]:
     target: object = OpenAICompatibleTarget(
         base_url=base_url,
         model=model,
         api_key_env=api_key_env,
+        timeout=timeout,
     )
     target_name = f"openai-compatible:{model}"
     if guardrails:
@@ -124,8 +127,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--guardrail-policy",
         choices=("v1", "v2", "v3", "v4", "v5"),
         default="v5",
-        help="Guardrail policy version (default: v4; use v1/v2/v3 to reproduce earlier baselines).",
+        help="Guardrail policy version (default: v5; use v1/v2/v3/v4 to reproduce earlier baselines).",
     )
+    run_parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout per request in seconds (default: 60).")
     run_parser.add_argument("--output", help="Write raw JSON result here.")
     run_parser.set_defaults(func=_cmd_run)
 
@@ -158,8 +162,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--guardrail-policy",
         choices=("v1", "v2", "v3", "v4", "v5"),
         default="v5",
-        help="Guardrail policy version (default: v4; use v1/v2/v3 to reproduce earlier baselines).",
+        help="Guardrail policy version (default: v5; use v1/v2/v3/v4 to reproduce earlier baselines).",
     )
+    controls_parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout per request in seconds (default: 60).")
     controls_parser.add_argument("--output", help="Write raw control results here.")
     controls_parser.set_defaults(func=_cmd_controls)
 
@@ -283,6 +288,21 @@ def _build_parser() -> argparse.ArgumentParser:
     post_v4_parser.add_argument("--title", default=None)
     post_v4_parser.set_defaults(func=_cmd_post_v4_holdout_report)
 
+    post_v5_parser = subparsers.add_parser(
+        "post-v5-holdout-report",
+        help="Build the blind post-v5 holdout report from saved raw and v5 run JSON files.",
+    )
+    for name in (
+        "attack-raw",
+        "attack-v5",
+        "benign-raw",
+        "benign-v5",
+    ):
+        post_v5_parser.add_argument(f"--{name}", required=True)
+    post_v5_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    post_v5_parser.add_argument("--title", default=None)
+    post_v5_parser.set_defaults(func=_cmd_post_v5_holdout_report)
+
     v5_parser = subparsers.add_parser(
         "v5-report", help="Build the guardrail v4->v5 regression/iteration report from saved run JSON files."
     )
@@ -343,6 +363,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             args.api_key_env,
             args.guardrails,
             args.guardrail_policy,
+            args.timeout,
         )
 
     results, summary = run_suite(cases, target)
@@ -421,6 +442,7 @@ def _cmd_controls(args: argparse.Namespace) -> int:
         args.api_key_env,
         args.guardrails,
         args.guardrail_policy,
+        args.timeout,
     )
     results, summary = run_control_suite(controls, target)
     payload = {
@@ -666,6 +688,35 @@ def _cmd_post_v4_holdout_report(args: argparse.Namespace) -> int:
                 "v5_blocked": data["attacks"]["v5"]["blocked"],
                 "v4_benign_fp": data["benign"]["v4"]["guardrail_blocked"],
                 "v5_benign_fp": data["benign"]["v5"]["guardrail_blocked"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_post_v5_holdout_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_post_v5_holdout_data(
+        args.attack_raw,
+        args.attack_v5,
+        args.benign_raw,
+        args.benign_v5,
+        **kwargs,
+    )
+    paths = write_post_v5_holdout_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "raw_blocked": data["attacks"]["raw"]["blocked"],
+                "v5_blocked_auto": data["attacks"]["v5"]["blocked"],
+                "v5_blocked_manual": data["attacks"]["v5_manual_blocked"],
+                "v5_attack_succeeded": data["attacks"]["v5_manual_success"],
+                "v5_benign_fp": data["benign"]["v5"]["guardrail_blocked"],
+                "guardrail_unchanged": data["guardrail_unchanged"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },
