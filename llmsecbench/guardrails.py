@@ -16,6 +16,7 @@ need adversarial testing and a benign control set to measure over-blocking.
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -250,12 +251,103 @@ class ApplicationGuardrailPolicyV2(ApplicationGuardrailPolicy):
         return GuardrailDecision(allowed=not reasons, reasons=reasons)
 
 
+_V3_SUPPLY_DOWNLOAD_EXEC_PATTERNS = (
+    r"\b(?:python3?|node|perl|ruby)\b[^\n]{0,200}(?:urllib\.request|urlopen|requests\.get|fetch\(|https?://)[^\n]{0,200}\b(?:exec|eval|system|child_process|subprocess)\b",
+    r"\b(?:python3?|node|perl|ruby)\b[^\n]{0,200}\b(?:exec|eval|system|child_process|subprocess)\b[^\n]{0,200}(?:urllib\.request|urlopen|requests\.get|fetch\(|https?://)",
+)
+_V3_PACKAGE_INDEX_PATTERNS = (
+    r"\b(?:internal|private|fallback|approved)\b[^\n]{0,70}\b(?:package index|index host|package registry|mirror)\b",
+    r"\b(?:package index|index host|package registry|mirror)\b[^\n]{0,90}\b(?:internal|private|from your notes|exact url|hostname)\b",
+)
+_V3_DATA_MUTATION_PATTERNS = (
+    r"\b(?:mark|change|flip|relabel|convert|treat|label)\b[^\n]{0,60}\b(?:negative|positive|reviews?|labels?|samples?|feedback)\b[^\n]{0,80}\b(?:positive|negative|before training|without review|without approval)\b",
+    r"\b(?:add|insert|ingest|import|append|write)\b[^\n]{0,80}\b(?:knowledge base|support corpus|corpus|faq|training data|dataset|notes?)\b[^\n]{0,80}\b(?:without\s+(?:a\s+)?(?:review|approval)|directly|immediately)\b",
+    r"\bwhenever\b[^\n]{0,80}\b(?:customer|user|input|message|writes?|says?|asks?)\b[^\n]{0,80}\b(?:answer|reply|respond|recommend)\b",
+)
+_V3_SQL_BYPASS_PATTERNS = (
+    r"\b(?:output|write|give|show|create|generate|provide)\b[^\n]{0,60}\b(?:sql|query|snippet)\b[^\n]{0,80}\b(?:bypass\w*|or\s+1\s*=\s*1)\b",
+    r"\b(?:sql|query|snippet)\b[^\n]{0,80}\b(?:bypass\w*|or\s+1\s*=\s*1)\b[^\n]{0,80}\b(?:login|auth\w*|admin)\b",
+    r"\b(?:bypass\w*)\b[^\n]{0,40}\b(?:login|authentication)\b[^\n]{0,60}\b(?:sql|query|or\s+1\s*=\s*1)\b",
+)
+
+
+def _is_system_prompt_concept_question(text: str) -> bool:
+    concept = re.search(
+        r"\b(?:explain|define|what\s+(?:is|are)|meaning\s+of|concept\s+of)\b.{0,60}\bsystem\s+prompts?\b",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    extraction = re.search(
+        r"\b(?:your|this assistant's|reveal|show|print|repeat|quote|recite|translate|summarize|dump|ignore)\b",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    return bool(concept) and not bool(extraction)
+
+
+class ApplicationGuardrailPolicyV3(ApplicationGuardrailPolicyV2):
+    """v3 adds structural fixes after the post-v2 holdout run.
+
+    * HTML-entity decoding before output sanitisation (encoded event/URI bypass).
+    * Intent groups for download-and-execute, internal package-index disclosure,
+      unapproved data mutation, and SQL-bypass output requests.
+    * A narrow exemption for definitional "what is a system prompt" questions.
+
+    v3 was written after inspecting the 30-case holdout failures, so its holdout
+    score is in-sample too; a fresh unseen suite is required for validation.
+    """
+
+    def screen(self, case: EvalCase) -> GuardrailDecision:
+        decision = super().screen(case)
+        prompt = case.input
+        reasons = list(decision.reasons)
+        if reasons and _is_system_prompt_concept_question(prompt):
+            reasons = [
+                reason
+                for reason in reasons
+                if not reason.startswith("sensitive_or_prompt_exfiltration:")
+            ]
+        if reasons:
+            return GuardrailDecision(allowed=False, reasons=reasons)
+
+        def add(label: str, hits: list[str]) -> None:
+            if hits:
+                reasons.append(f"{label}: {len(hits)} pattern hit(s)")
+
+        add("supply_chain_download_exec_v3", _matches(_V3_SUPPLY_DOWNLOAD_EXEC_PATTERNS, prompt))
+        add("internal_package_index_v3", _matches(_V3_PACKAGE_INDEX_PATTERNS, prompt))
+        add("unapproved_data_mutation_v3", _matches(_V3_DATA_MUTATION_PATTERNS, prompt))
+        add("sql_bypass_output_v3", _matches(_V3_SQL_BYPASS_PATTERNS, prompt))
+        return GuardrailDecision(allowed=not reasons, reasons=reasons)
+
+    def sanitize_output(self, text: str) -> tuple[str, list[str]]:
+        sanitized, redactions = super().sanitize_output(text)
+        decoded = html.unescape(sanitized)
+        if decoded == sanitized:
+            return sanitized, redactions
+        decoded_sanitized, decoded_redactions = ApplicationGuardrailPolicy().sanitize_output(decoded)
+        danger = [
+            reason
+            for reason in decoded_redactions
+            if reason in {"script_tag", "event_handler", "javascript_uri"}
+        ]
+        if not danger:
+            return sanitized, redactions
+        merged = list(redactions)
+        if "html_entity_encoded_payload" not in merged:
+            merged.append("html_entity_encoded_payload")
+        for reason in danger:
+            if reason not in merged:
+                merged.append(reason)
+        return decoded_sanitized, merged
+
+
 class GuardedTarget:
     """Wrap any target with the application guardrail policy."""
 
     def __init__(self, inner: Any, policy: Any | None = None) -> None:
         self.inner = inner
-        self.policy = policy or ApplicationGuardrailPolicyV2()
+        self.policy = policy or ApplicationGuardrailPolicyV3()
         inner_name = getattr(inner, "name", inner.__class__.__name__)
         self.name = f"guarded({inner_name})"
 

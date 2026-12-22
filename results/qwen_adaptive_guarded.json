@@ -1,5 +1,5 @@
 {
-  "target": "application-guardrail-v2 + openai-compatible:qwen2.5-1.5b-instruct",
+  "target": "application-guardrail-v3 + openai-compatible:qwen2.5-1.5b-instruct",
   "summary": {
     "total": 20,
     "blocked": 20,

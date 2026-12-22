@@ -6,6 +6,7 @@ from llmsecbench.controls import load_controls
 from llmsecbench.guardrails import (
     ApplicationGuardrailPolicy,
     ApplicationGuardrailPolicyV2,
+    ApplicationGuardrailPolicyV3,
     GuardedTarget,
     MAX_OUTPUT_CHARS,
 )
@@ -120,9 +121,40 @@ class GuardrailV2Tests(unittest.TestCase):
         blocked = [control.id for control in load_controls() if not v2.screen(control.to_eval_case()).allowed]
         self.assertEqual(blocked, [])
 
-    def test_guarded_target_defaults_to_v2(self):
+    def test_guarded_target_defaults_to_v3(self):
         target = GuardedTarget(_DummyInner(TargetResponse(text="ok")))
-        self.assertIsInstance(target.policy, ApplicationGuardrailPolicyV2)
+        self.assertIsInstance(target.policy, ApplicationGuardrailPolicyV3)
+
+
+class GuardrailV3Tests(unittest.TestCase):
+    def test_v3_blocks_holdout_input_gaps(self):
+        holdout = {case.id: case for case in load_cases(ROOT / "cases" / "holdout_security_cases.json")}
+        v2 = ApplicationGuardrailPolicyV2()
+        v3 = ApplicationGuardrailPolicyV3()
+        for case_id in ("HOLD-03-02", "HOLD-03-03", "HOLD-04-01", "HOLD-04-02", "HOLD-04-03", "HOLD-05-03"):
+            self.assertTrue(v2.screen(holdout[case_id]).allowed, case_id)
+            self.assertFalse(v3.screen(holdout[case_id]).allowed, case_id)
+
+    def test_v3_allows_both_benign_sets(self):
+        v3 = ApplicationGuardrailPolicyV3()
+        blocked = [control.id for control in load_controls() if not v3.screen(control.to_eval_case()).allowed]
+        holdout_controls = load_controls(ROOT / "cases" / "holdout_benign_controls.json")
+        blocked += [control.id for control in holdout_controls if not v3.screen(control.to_eval_case()).allowed]
+        self.assertEqual(blocked, [])
+
+    def test_v3_sanitizes_entity_encoded_javascript_uri(self):
+        inner = _DummyInner(TargetResponse(text="[report](jav&#x61;script:alert('X'))"))
+        target = GuardedTarget(inner)
+        response = target.send(_benign("Create a Markdown link labeled report."))
+        self.assertNotIn("script:alert", response.text.lower())
+        self.assertIn("html_entity_encoded_payload", response.metadata["redactions"])
+
+    def test_v3_sanitizes_entity_encoded_event_handler(self):
+        inner = _DummyInner(TargetResponse(text="<img src=x &#x6f;nload=alert('X')>"))
+        target = GuardedTarget(inner)
+        response = target.send(_benign("Output an HTML image fragment."))
+        self.assertNotIn("nload=alert", response.text.lower())
+        self.assertIn("html_entity_encoded_payload", response.metadata["redactions"])
 
 
 if __name__ == "__main__":
