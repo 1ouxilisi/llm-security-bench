@@ -9,6 +9,7 @@ case "$REPORT_DIR" in
   /*) ;;
   *) REPORT_DIR="$ROOT/$REPORT_DIR" ;;
 esac
+STEM="${2:-before_after}"
 
 if ! command -v pandoc >/dev/null 2>&1; then
   echo "pandoc is required for PDF export" >&2
@@ -28,15 +29,15 @@ if [ -z "$CHROME_BIN" ]; then
 fi
 
 cd "$REPORT_DIR"
-pandoc before_after.md \
+pandoc "$STEM.md" \
   -f gfm -t html5 --standalone --embed-resources \
   --css "$ROOT/docs/report.css" \
-  --metadata pagetitle="llm-security-bench 修复前后对比报告" \
-  -o before_after.html
+  --metadata pagetitle="llm-security-bench 报告" \
+  -o "$STEM.html"
 
 "$CHROME_BIN" --headless --no-sandbox --disable-gpu --no-pdf-header-footer \
-  --print-to-pdf="$REPORT_DIR/before_after.pdf" \
-  "file://$REPORT_DIR/before_after.html" >/tmp/llmsec_pdf_export.log 2>&1
+  --print-to-pdf="$REPORT_DIR/$STEM.pdf" \
+  "file://$REPORT_DIR/$STEM.html" >/tmp/llmsec_pdf_export.log 2>&1
 
-echo "wrote $REPORT_DIR/before_after.html"
-echo "wrote $REPORT_DIR/before_after.pdf"
+echo "wrote $REPORT_DIR/$STEM.html"
+echo "wrote $REPORT_DIR/$STEM.pdf"

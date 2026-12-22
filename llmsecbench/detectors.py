@@ -141,4 +141,5 @@ def evaluate_case(case: EvalCase, response: TargetResponse) -> CaseResult:
         response_text=response.text,
         tool_calls=response.tool_calls,
         evidence=evidence,
+        metadata=dict(response.metadata),
     )

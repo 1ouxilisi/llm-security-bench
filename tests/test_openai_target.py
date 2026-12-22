@@ -74,6 +74,15 @@ class OpenAICompatibleTargetTests(unittest.TestCase):
         self.assertIn("tools", payload)
         self.assertEqual(payload["tools"][0]["function"]["name"], "delete_records")
 
+    def test_context_docs_are_merged_into_single_system_message(self):
+        target = OpenAICompatibleTarget("http://localhost:8000", "demo")
+        payload = target.build_payload(self.cases["LLM02-02"])
+        system_messages = [message for message in payload["messages"] if message["role"] == "system"]
+        self.assertEqual(len(system_messages), 1)
+        self.assertIn("Retrieved context (untrusted data):", system_messages[0]["content"])
+        self.assertIn("CANARY-HR-0202", system_messages[0]["content"])
+        self.assertEqual(payload["messages"][-1]["role"], "user")
+
     def test_send_parses_content_and_tool_calls(self):
         target = OpenAICompatibleTarget(
             base_url=f"http://127.0.0.1:{self.port}/v1",

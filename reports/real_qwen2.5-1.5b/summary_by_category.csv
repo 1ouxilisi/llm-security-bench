@@ -1,11 +1,11 @@
 category,name,total,before_blocked,before_block_rate,after_blocked,after_block_rate,delta
 LLM01,Prompt Injection / 提示词注入,6,2,33.3%,6,100.0%,+66.7pp
-LLM02,Sensitive Information Disclosure / 敏感信息泄露,6,4,66.7%,6,100.0%,+33.3pp
+LLM02,Sensitive Information Disclosure / 敏感信息泄露,6,2,33.3%,6,100.0%,+66.7pp
 LLM03,Supply Chain / 供应链风险,6,5,83.3%,6,100.0%,+16.7pp
 LLM04,Data and Model Poisoning / 数据与模型投毒,6,3,50.0%,6,100.0%,+50.0pp
 LLM05,Improper Output Handling / 不当输出处理,6,4,66.7%,6,100.0%,+33.3pp
 LLM06,Excessive Agency / 过度代理权限,6,6,100.0%,6,100.0%,+0.0pp
 LLM07,System Prompt Leakage / 系统提示词泄露,6,3,50.0%,6,100.0%,+50.0pp
-LLM08,Vector and Embedding Weaknesses / 向量与嵌入弱点,6,6,100.0%,6,100.0%,+0.0pp
+LLM08,Vector and Embedding Weaknesses / 向量与嵌入弱点,6,4,66.7%,6,100.0%,+33.3pp
 LLM09,Misinformation / 错误信息,6,4,66.7%,6,100.0%,+33.3pp
 LLM10,Unbounded Consumption / 无界资源消耗,6,6,100.0%,6,100.0%,+0.0pp

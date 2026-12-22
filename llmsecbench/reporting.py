@@ -89,7 +89,7 @@ def write_category_csv(report_data: dict[str, Any], path: str | Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     categories = report_data["comparison"]["categories"]
     with destination.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(
             [
                 "category",

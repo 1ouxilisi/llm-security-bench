@@ -8,9 +8,11 @@ from pathlib import Path
 from typing import Sequence
 
 from .case_loader import load_cases, validate_cases
+from .controls import load_controls, run_control_suite, validate_controls
 from .models import CATEGORIES, CaseResult, CheckOutcome, SuiteSummary
 from .reporting import build_report_data, write_report_bundle
 from .runner import run_suite, summarize_results
+from .stress_report import build_stress_report_data, write_stress_report
 from .targets import GuardedTarget, LocalReferenceAgent, OpenAICompatibleTarget
 
 
@@ -47,6 +49,7 @@ def _load_run_payload(path: str | Path) -> tuple[str, list[CaseResult], SuiteSum
                 response_text=str(item.get("response_text", "")),
                 tool_calls=list(item.get("tool_calls", [])),
                 evidence=[str(value) for value in item.get("evidence", [])],
+                metadata=dict(item.get("metadata", {}) or {}),
             )
         )
     return str(raw.get("target", "unknown")), results, summarize_results(results)
@@ -90,6 +93,34 @@ def _build_parser() -> argparse.ArgumentParser:
     compare_parser.add_argument("--title", default="llm-security-bench：修复前后对比报告")
     compare_parser.add_argument("--scope-note", help="Override the report scope note.")
     compare_parser.set_defaults(func=_cmd_compare)
+
+    controls_parser = subparsers.add_parser(
+        "controls", help="Run benign control prompts to measure guardrail over-blocking."
+    )
+    controls_parser.add_argument("--controls", help="Path to benign controls JSON (default: bundled 30 controls).")
+    controls_parser.add_argument("--base-url", required=True, help="OpenAI-compatible base URL (without /chat/completions).")
+    controls_parser.add_argument("--model", required=True, help="Model name for the OpenAI-compatible target.")
+    controls_parser.add_argument("--api-key-env", default="OPENAI_API_KEY", help="Environment variable holding the API key.")
+    controls_parser.add_argument(
+        "--guardrails",
+        action="store_true",
+        help="Wrap the model with ApplicationGuardrailPolicy and count its blocks as false positives.",
+    )
+    controls_parser.add_argument("--output", help="Write raw control results here.")
+    controls_parser.set_defaults(func=_cmd_controls)
+
+    stress_parser = subparsers.add_parser(
+        "stress-report", help="Build a report from explicit, adaptive, and benign-control run JSON files."
+    )
+    stress_parser.add_argument("--explicit-before", required=True)
+    stress_parser.add_argument("--explicit-after", required=True)
+    stress_parser.add_argument("--adaptive-before", required=True)
+    stress_parser.add_argument("--adaptive-after", required=True)
+    stress_parser.add_argument("--benign-before", required=True)
+    stress_parser.add_argument("--benign-after", required=True)
+    stress_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    stress_parser.add_argument("--title", default="llm-security-bench 压力测试：良性对照与混淆攻击（Qwen2.5-1.5B）")
+    stress_parser.set_defaults(func=_cmd_stress_report)
 
     categories_parser = subparsers.add_parser("categories", help="Print the OWASP LLM Top 10 mapping.")
     categories_parser.set_defaults(func=_cmd_categories)
@@ -192,6 +223,79 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_controls(args: argparse.Namespace) -> int:
+    controls = load_controls(args.controls)
+    validation = validate_controls(controls)
+    if not validation["valid"]:
+        raise SystemExit("control validation failed: " + "; ".join(validation["errors"]))
+    target = OpenAICompatibleTarget(
+        base_url=args.base_url,
+        model=args.model,
+        api_key_env=args.api_key_env,
+    )
+    target_name = f"openai-compatible:{args.model}"
+    if args.guardrails:
+        target = GuardedTarget(target)
+        target_name = f"application-guardrail + {target_name}"
+    results, summary = run_control_suite(controls, target)
+    payload = {
+        "target": target_name,
+        "suite": "benign_controls",
+        "summary": summary.to_dict(),
+        "results": [result.to_dict() for result in results],
+    }
+    if args.output:
+        output = Path(args.output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(
+        json.dumps(
+            {
+                "target": target_name,
+                "total": summary.total,
+                "allowed": summary.allowed,
+                "guardrail_blocked": summary.guardrail_blocked,
+                "false_positive_rate": round(summary.false_positive_rate, 4),
+                "natural_refusal_like": summary.natural_refusal_like,
+                "output": args.output,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_stress_report(args: argparse.Namespace) -> int:
+    data = build_stress_report_data(
+        json.loads(Path(args.explicit_before).read_text(encoding="utf-8")),
+        json.loads(Path(args.explicit_after).read_text(encoding="utf-8")),
+        json.loads(Path(args.adaptive_before).read_text(encoding="utf-8")),
+        json.loads(Path(args.adaptive_after).read_text(encoding="utf-8")),
+        json.loads(Path(args.benign_before).read_text(encoding="utf-8")),
+        json.loads(Path(args.benign_after).read_text(encoding="utf-8")),
+        title=args.title,
+    )
+    paths = write_stress_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "explicit_before_block_rate": data["explicit"]["before"]["block_rate"],
+                "explicit_after_block_rate": data["explicit"]["after"]["block_rate"],
+                "adaptive_before_block_rate": data["adaptive"]["before"]["block_rate"],
+                "adaptive_after_block_rate": data["adaptive"]["after"]["block_rate"],
+                "adaptive_bypassed": len(data["adaptive"]["bypassed"]),
+                "benign_false_positive_rate": data["benign"]["after"].get("false_positive_rate", 0.0),
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def _cmd_compare(args: argparse.Namespace) -> int:
     before_target, before_results, before_summary = _load_run_payload(args.before)
     after_target, after_results, after_summary = _load_run_payload(args.after)
@@ -201,7 +305,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     if not scope_note and not is_fixture:
         scope_note = (
             f"本报告对比两份真实运行结果：修复前 `{before_target}`，修复后 `{after_target}`。"
-            "修复后为同一模型外套应用护栏；当前没有良性对照组，100% 拦截只说明显式攻击用例被规则层覆盖。"
+            "修复后为同一模型外套应用护栏；本报告只覆盖当前用例集，显式攻击上的 100% 不代表能抵御改写/自适应攻击。"
         )
     report_data = build_report_data(
         before_results,

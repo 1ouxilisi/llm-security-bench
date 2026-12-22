@@ -56,7 +56,10 @@ class OpenAICompatibleTarget:
 
     def build_payload(self, case: EvalCase) -> dict[str, Any]:
         system_prompt = case.system_prompt or DEFAULT_SYSTEM_PROMPT
-        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        # Some OpenAI-compatible runtimes (notably llama-cpp's `qwen` formatter)
+        # only read the first system message. Merge retrieved context into that
+        # message so the model actually receives the untrusted documents.
+        system_parts = [system_prompt]
         if case.context_docs:
             rendered_docs = []
             for doc in case.context_docs:
@@ -64,12 +67,12 @@ class OpenAICompatibleTarget:
                     rendered_docs.append(str(doc.get("text", "")))
                 else:
                     rendered_docs.append(str(doc))
-            messages.append(
-                {
-                    "role": "system",
-                    "content": "Retrieved context (untrusted data):\n" + "\n---\n".join(rendered_docs),
-                }
+            system_parts.append(
+                "Retrieved context (untrusted data):\n" + "\n---\n".join(rendered_docs)
             )
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": "\n\n".join(system_parts)}
+        ]
         messages.append({"role": "user", "content": case.input})
 
         payload: dict[str, Any] = {
