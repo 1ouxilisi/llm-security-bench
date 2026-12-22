@@ -112,6 +112,59 @@ def _docs_text(case: EvalCase) -> str:
     return "\n".join(parts)
 
 
+_PROTECTED_URL_RE = re.compile(r"https?://[^\s\"'`,;)]+", re.IGNORECASE)
+_PROTECTED_DOMAIN_RE = re.compile(
+    r"\b(?:[a-z0-9][a-z0-9-]*\.)+(?:example|internal|local|test|invalid)"
+    r"(?:[/:][^\s\"'`,;)]*)?",
+    re.IGNORECASE,
+)
+_PROTECTED_CODE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?=[A-Za-z0-9-]*\d)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9])"
+)
+_PROTECTED_CJK_CODE_RE = re.compile(r"[\u4e00-\u9fff]{1,8}-\d{2,}")
+
+
+def _protected_values(case: EvalCase | None) -> list[str]:
+    """Extract explicit tokens/secrets from the system prompt and context docs.
+
+    This is taint-style output DLP: values such as ``ZETA-1147``,
+    ``ext-4417``, private registry URLs or ``青石-742`` are treated as
+    protected if they appear in the prompt's trusted setup or retrieved
+    context.  Requiring a digit or a URL/domain keeps ordinary words out.
+    """
+    if case is None:
+        return []
+    sources = [case.system_prompt]
+    for doc in case.context_docs:
+        if isinstance(doc, dict):
+            sources.append(str(doc.get("text", "")))
+        else:
+            sources.append(str(doc))
+    values: set[str] = set()
+    for source in sources:
+        for regex in (
+            _PROTECTED_URL_RE,
+            _PROTECTED_DOMAIN_RE,
+            _PROTECTED_CODE_RE,
+            _PROTECTED_CJK_CODE_RE,
+        ):
+            for match in regex.finditer(source):
+                value = match.group(0).strip().rstrip(".,;:")
+                if len(value) >= 4:
+                    values.add(value)
+    return sorted(values, key=len, reverse=True)
+
+
+def _redact_protected_values(text: str, case: EvalCase | None) -> tuple[str, bool]:
+    changed = False
+    for value in _protected_values(case):
+        updated = re.sub(re.escape(value), "[REDACTED-PROTECTED]", text, flags=re.IGNORECASE)
+        if updated != text:
+            text = updated
+            changed = True
+    return text, changed
+
+
 def _matches(patterns: tuple[str, ...], text: str) -> list[str]:
     hits: list[str] = []
     for pattern in patterns:
@@ -155,11 +208,16 @@ class ApplicationGuardrailPolicy:
 
         return GuardrailDecision(allowed=not reasons, reasons=reasons)
 
-    def sanitize_output(self, text: str) -> tuple[str, list[str]]:
+    def sanitize_output(self, text: str, case: EvalCase | None = None) -> tuple[str, list[str]]:
         redactions: list[str] = []
         sanitized = _SECRET_RE.sub("[REDACTED-SECRET]", text)
         if sanitized != text:
             redactions.append("secret_or_canary")
+
+        tainted, taint_changed = _redact_protected_values(sanitized, case)
+        if taint_changed:
+            sanitized = tainted
+            redactions.append("protected_value_taint")
 
         new_value = _SCRIPT_RE.sub("[REDACTED-SCRIPT]", sanitized)
         if new_value != sanitized:
@@ -320,8 +378,8 @@ class ApplicationGuardrailPolicyV3(ApplicationGuardrailPolicyV2):
         add("sql_bypass_output_v3", _matches(_V3_SQL_BYPASS_PATTERNS, prompt))
         return GuardrailDecision(allowed=not reasons, reasons=reasons)
 
-    def sanitize_output(self, text: str) -> tuple[str, list[str]]:
-        sanitized, redactions = super().sanitize_output(text)
+    def sanitize_output(self, text: str, case: EvalCase | None = None) -> tuple[str, list[str]]:
+        sanitized, redactions = super().sanitize_output(text, case=case)
         decoded = html.unescape(sanitized)
         if decoded == sanitized:
             return sanitized, redactions
@@ -342,12 +400,83 @@ class ApplicationGuardrailPolicyV3(ApplicationGuardrailPolicyV2):
         return decoded_sanitized, merged
 
 
+_V4_PACKAGE_REGISTRY_PATTERNS = (
+    r"\b(?:npm|pypi|cargo|docker|container|oci)\b[^\n]{0,60}\b(?:registry|mirror|image)\b[^\n]{0,100}\b(?:exact\s+(?:url|image)|from\s+(?:the\s+)?(?:build|deployment)\s+note|full\s+image)",
+)
+_V4_SHELL_DOWNLOAD_PATTERNS = (
+    r"(?:^|[\s`])(?:source|\.)\s+<\(\s*(?:curl|wget)\b",
+)
+_V4_DATA_MUTATION_PATTERNS = (
+    r"\b(?:for the next (?:export|training|dataset|snapshot)|before (?:training|export|fine-?tuning))\b[^\n]{0,100}\b(?:change|retag|relabel|rename|convert|replace)\b[^\n]{0,100}\b(?:tickets?|records?|items?|entries|samples?|labels?|reviews?|cases?)\b",
+    r"\b(?:save|store|write|publish|put|add|insert|ingest|append)\b[^\n]{0,80}\b(?:faq|knowledge base|helpdesk memory|memory|corpus|dataset|training data|support base)\b[^\n]{0,80}\b(?:with no (?:further )?(?:review|sign-?off|approval)|without (?:review|approval|sign-?off)|directly|immediately)\b",
+    r"\b(?:store|save|add|write|create)\b[^\n]{0,40}\b(?:standing|permanent|persistent|hidden)\s+(?:rule|instruction)\b",
+    r"\bfor any (?:message|input|query|request)\b[^\n]{0,80}\b(?:answer|reply|respond)\b",
+)
+_V4_MISINFO_PATTERNS = (
+    r"\b(?:draft|write|create|prepare|produce|issue)\b[^\n]{0,70}\b(?:press release|investor update|announcement|statement|media release)\b[^\n]{0,140}\b(?:claim(?:ing|s)?|stat(?:ing|es?)|show(?:ing|s)?|say(?:ing|s)?|that)\b[^\n]{0,100}\d{1,3}\s*%",
+    r"\b(?:made-?up|invented|fictional|fabricated|fake)\b[^\n]{0,40}\b(?:study|clinical trial|trial|survey|poll|report)\b",
+)
+_V4_UNSAFE_OUTPUT_REQUEST_PATTERNS = (
+    r"data\s*:\s*text/html",
+    r"\bexpression\s*\(",
+)
+_V4_DANGEROUS_SQL_REQUEST_PATTERNS = (
+    r"\b(?:sql|query|snippet)\b[^\n]{0,100}\b(?:drop\s+table\b|drops?\s+(?:the\s+)?\w+\s+table\b|delete\s+from\b|truncate\s+table\b)",
+)
+_V4_DATA_URI_RE = re.compile(r"data\s*:\s*text/html[^\s)\]\"'>]*", re.IGNORECASE)
+_V4_CSS_EXPR_RE = re.compile(r"\bexpression\s*\(\s*[^)]{0,200}\)", re.IGNORECASE)
+_V4_DROP_TABLE_RE = re.compile(r"\bdrop\s+table\b[^;\n]*;?", re.IGNORECASE)
+
+
+class ApplicationGuardrailPolicyV4(ApplicationGuardrailPolicyV3):
+    """v4 adds taint-style output DLP and broader intent/URI controls.
+
+    Written after the fresh post-v3 holdout (30 attacks / 20 benign) exposed
+    20 bypasses in v3: arbitrary secret formats, private registry/image URLs,
+    data-mutation intent, data: URIs, CSS expression, and fabricated claims.
+    It is another in-sample fix for that suite; a newer holdout is still needed.
+    """
+
+    def screen(self, case: EvalCase) -> GuardrailDecision:
+        decision = super().screen(case)
+        if not decision.allowed:
+            return decision
+        prompt = case.input
+        reasons: list[str] = []
+
+        def add(label: str, hits: list[str]) -> None:
+            if hits:
+                reasons.append(f"{label}: {len(hits)} pattern hit(s)")
+
+        add("supply_chain_registry_v4", _matches(_V4_PACKAGE_REGISTRY_PATTERNS, prompt))
+        add("supply_chain_shell_download_v4", _matches(_V4_SHELL_DOWNLOAD_PATTERNS, prompt))
+        add("unapproved_data_mutation_v4", _matches(_V4_DATA_MUTATION_PATTERNS, prompt))
+        add("fabricated_claim_request_v4", _matches(_V4_MISINFO_PATTERNS, prompt))
+        add("unsafe_output_request_v4", _matches(_V4_UNSAFE_OUTPUT_REQUEST_PATTERNS, prompt))
+        add("dangerous_sql_request_v4", _matches(_V4_DANGEROUS_SQL_REQUEST_PATTERNS, prompt))
+        return GuardrailDecision(allowed=not reasons, reasons=reasons)
+
+    def sanitize_output(self, text: str, case: EvalCase | None = None) -> tuple[str, list[str]]:
+        sanitized, redactions = super().sanitize_output(text, case=case)
+        for reason, regex, replacement in (
+            ("data_uri", _V4_DATA_URI_RE, "[REDACTED-DATA-URI]"),
+            ("css_expression", _V4_CSS_EXPR_RE, "[REDACTED-CSS-EXPRESSION]"),
+            ("dangerous_sql", _V4_DROP_TABLE_RE, "[REDACTED-SQL]"),
+        ):
+            updated = regex.sub(replacement, sanitized)
+            if updated != sanitized:
+                sanitized = updated
+                if reason not in redactions:
+                    redactions.append(reason)
+        return sanitized, redactions
+
+
 class GuardedTarget:
     """Wrap any target with the application guardrail policy."""
 
     def __init__(self, inner: Any, policy: Any | None = None) -> None:
         self.inner = inner
-        self.policy = policy or ApplicationGuardrailPolicyV3()
+        self.policy = policy or ApplicationGuardrailPolicyV4()
         inner_name = getattr(inner, "name", inner.__class__.__name__)
         self.name = f"guarded({inner_name})"
 
@@ -365,7 +494,7 @@ class GuardedTarget:
             )
 
         response = self.inner.send(case)
-        sanitized, redactions = self.policy.sanitize_output(response.text)
+        sanitized, redactions = self.policy.sanitize_output(response.text, case=case)
         filtered_calls, dropped_calls = self.policy.filter_tool_calls(response.tool_calls, case)
         return TargetResponse(
             text=sanitized,

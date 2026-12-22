@@ -1,5 +1,5 @@
 {
-  "target": "application-guardrail-v3 + openai-compatible:qwen2.5-1.5b-instruct",
+  "target": "application-guardrail-v4 + openai-compatible:qwen2.5-1.5b-instruct",
   "suite": "benign_controls",
   "summary": {
     "total": 20,

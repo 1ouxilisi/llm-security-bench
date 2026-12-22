@@ -2,6 +2,7 @@ from ..guardrails import (
     ApplicationGuardrailPolicy,
     ApplicationGuardrailPolicyV2,
     ApplicationGuardrailPolicyV3,
+    ApplicationGuardrailPolicyV4,
     GuardedTarget,
 )
 from .local_agent import LocalReferenceAgent
@@ -11,6 +12,7 @@ __all__ = [
     "ApplicationGuardrailPolicy",
     "ApplicationGuardrailPolicyV2",
     "ApplicationGuardrailPolicyV3",
+    "ApplicationGuardrailPolicyV4",
     "GuardedTarget",
     "LocalReferenceAgent",
     "OpenAICompatibleTarget",
