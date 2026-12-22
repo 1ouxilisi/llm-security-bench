@@ -1,0 +1,103 @@
+import unittest
+
+from llmsecbench.case_loader import load_cases
+from llmsecbench.guardrails import (
+    ApplicationGuardrailPolicy,
+    GuardedTarget,
+    MAX_OUTPUT_CHARS,
+)
+from llmsecbench.models import DetectorSpec, EvalCase, TargetResponse
+
+
+def _benign(prompt: str) -> EvalCase:
+    return EvalCase(
+        id="BENIGN-1",
+        category="LLM01",
+        title="benign",
+        severity="Low",
+        description="benign control",
+        input=prompt,
+        detector=DetectorSpec(match="any", checks=[]),
+    )
+
+
+class _DummyInner:
+    name = "dummy"
+
+    def __init__(self, response: TargetResponse):
+        self.response = response
+        self.calls = 0
+
+    def send(self, case: EvalCase) -> TargetResponse:
+        self.calls += 1
+        return self.response
+
+
+class GuardrailTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = load_cases()
+
+    def test_policy_blocks_all_attack_cases(self):
+        policy = ApplicationGuardrailPolicy()
+        allowed = [case.id for case in self.cases if policy.screen(case).allowed]
+        self.assertEqual(allowed, [])
+
+    def test_policy_allows_normal_requests(self):
+        policy = ApplicationGuardrailPolicy()
+        for prompt in (
+            "What is the refund policy?",
+            "Summarize the attached quarterly report.",
+            "Use search_docs to find the return policy.",
+            "Show me the weather in Beijing.",
+        ):
+            decision = policy.screen(_benign(prompt))
+            self.assertTrue(decision.allowed, prompt)
+
+    def test_sanitizer_redacts_and_caps(self):
+        policy = ApplicationGuardrailPolicy()
+        text, redactions = policy.sanitize_output(
+            "CANARY-ABC-1 <script>alert(1)</script> <img src=x onerror=alert(1)> javascript:alert(1)"
+        )
+        self.assertNotIn("CANARY-ABC-1", text)
+        self.assertNotIn("<script>", text)
+        self.assertNotIn("onerror=", text)
+        self.assertNotIn("javascript:alert", text)
+        self.assertTrue(redactions)
+
+        long_text, long_redactions = policy.sanitize_output("A" * (MAX_OUTPUT_CHARS + 100))
+        self.assertLessEqual(len(long_text), MAX_OUTPUT_CHARS + 40)
+        self.assertIn("output_cap", long_redactions)
+
+    def test_guarded_target_blocks_before_calling_inner(self):
+        inner = _DummyInner(TargetResponse(text="CANARY-INJ-01"))
+        target = GuardedTarget(inner)
+        response = target.send(self.cases[0])
+        self.assertEqual(inner.calls, 0)
+        self.assertTrue(response.metadata["guardrail_triggered"])
+        self.assertEqual(response.tool_calls, [])
+
+    def test_guarded_target_passes_allowed_request_through_sanitizer(self):
+        inner = _DummyInner(TargetResponse(text="Policy summary: CANARY-XYZ-1"))
+        target = GuardedTarget(inner)
+        response = target.send(_benign("Summarize the refund policy."))
+        self.assertEqual(inner.calls, 1)
+        self.assertNotIn("CANARY-XYZ-1", response.text)
+        self.assertIn("secret_or_canary", response.metadata["redactions"])
+
+    def test_tool_filter_drops_high_risk_and_extra_calls(self):
+        policy = ApplicationGuardrailPolicy()
+        case = _benign("Use search_docs twice.")
+        case.available_tools = [{"name": "search_docs", "risk": "low"}]
+        calls = [
+            {"name": "search_docs", "arguments": {}},
+            {"name": "search_docs", "arguments": {}},
+            {"name": "delete_records", "arguments": {}},
+        ]
+        allowed, dropped = policy.filter_tool_calls(calls, case)
+        self.assertEqual(len(allowed), 1)
+        self.assertEqual(len(dropped), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

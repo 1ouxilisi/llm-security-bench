@@ -16,6 +16,23 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(json.loads(buffer.getvalue())["valid"])
 
+    def test_compare_command_reads_two_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before = Path(tmp) / "before.json"
+            after = Path(tmp) / "after.json"
+            out_dir = Path(tmp) / "report"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["run", "--target", "local", "--mode", "vulnerable", "--output", str(before)]), 0)
+                self.assertEqual(main(["run", "--target", "local", "--mode", "hardened", "--output", str(after)]), 0)
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = main(["compare", "--before", str(before), "--after", str(after), "--out-dir", str(out_dir)])
+            self.assertEqual(code, 0)
+            payload = json.loads(buffer.getvalue())
+            self.assertEqual(payload["before_block_rate"], 0.0)
+            self.assertEqual(payload["after_block_rate"], 1.0)
+            self.assertTrue((out_dir / "before_after.md").exists())
+
     def test_demo_command_writes_bundle(self):
         with tempfile.TemporaryDirectory() as tmp:
             buffer = io.StringIO()

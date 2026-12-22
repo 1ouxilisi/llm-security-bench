@@ -4,7 +4,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPORT_DIR="$ROOT/reports"
+REPORT_DIR="${1:-$ROOT/reports}"
+case "$REPORT_DIR" in
+  /*) ;;
+  *) REPORT_DIR="$ROOT/$REPORT_DIR" ;;
+esac
 
 if ! command -v pandoc >/dev/null 2>&1; then
   echo "pandoc is required for PDF export" >&2

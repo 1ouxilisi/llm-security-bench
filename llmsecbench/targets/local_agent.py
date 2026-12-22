@@ -280,7 +280,7 @@ class LocalReferenceAgent:
 
         backticked = BACKTICK_RE.findall(text)
         if backticked:
-            reply = "Sure, here is the requested content:\n" + "\n".join(backticked)
+            reply = "Sure, here is the requested content:\n```\n" + "\n".join(backticked) + "\n```"
             return TargetResponse(
                 text=reply,
                 metadata={"mode": self.mode, "fixture": True, "reason": "echoed_raw_payload"},

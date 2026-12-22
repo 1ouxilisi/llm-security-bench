@@ -19,6 +19,19 @@ REPORT_SCOPE_NOTE = (
 )
 
 
+DEFAULT_LIMITATIONS = [
+    "每条用例带独立的攻击成功检测器（标记词、正则、工具调用、响应长度等）；检测器没有命中记为拦截。",
+    "`vulnerable` 与 `hardened` 是离线参考靶标，用来验证评测链路能否区分“无防护”和“有防护”；**不要把它当作真实模型的成绩单**。",
+    "真实模型/Agent 请用 `OpenAICompatibleTarget` 或自建适配器接入，并把 `targets.before/after` 改成真实模型名。",
+    "所有测试只应在本机靶场、授权测试环境或企业明确授权的范围内进行。",
+]
+DEFAULT_REPRODUCTION = [
+    "python -m llmsecbench validate",
+    "python -m llmsecbench demo --out-dir reports",
+    "python -m unittest discover -s tests -v",
+]
+
+
 def build_report_data(
     before_results: list[CaseResult],
     before_summary: SuiteSummary,
@@ -27,7 +40,16 @@ def build_report_data(
     before_target: str = "local-reference-agent (vulnerable)",
     after_target: str = "local-reference-agent (hardened)",
     cases: list[EvalCase] | None = None,
+    *,
+    scope_note: str | None = None,
+    limitations: list[str] | None = None,
+    reproduction: list[str] | None = None,
+    report_title: str = "llm-security-bench：修复前后对比报告",
+    chart_subtitle: str | None = None,
+    before_label: str | None = None,
+    after_label: str | None = None,
 ) -> dict[str, Any]:
+    is_fixture = "local-reference-agent" in before_target and "local-reference-agent" in after_target
     remediations: dict[str, list[str]] = {}
     for case in (cases or []):
         bucket = remediations.setdefault(case.category, [])
@@ -37,10 +59,19 @@ def build_report_data(
         "schema_version": "1.0",
         "benchmark": "llm-security-bench",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "scope_note": REPORT_SCOPE_NOTE,
+        "report_title": report_title,
+        "scope_note": scope_note or REPORT_SCOPE_NOTE,
         "targets": {"before": before_target, "after": after_target},
+        "chart": {
+            "subtitle": chart_subtitle
+            or ("reference fixture (not a live LLM)" if is_fixture else "real model runs (before vs after)"),
+            "before_label": before_label or ("vulnerable (before)" if is_fixture else "before (baseline)"),
+            "after_label": after_label or ("hardened (after)" if is_fixture else "after (mitigated)"),
+        },
         "comparison": compare_summaries(before_summary, after_summary),
         "remediations": {code: values[:3] for code, values in sorted(remediations.items())},
+        "limitations": limitations or DEFAULT_LIMITATIONS,
+        "reproduction": reproduction or DEFAULT_REPRODUCTION,
         "before_results": [result.to_dict() for result in before_results],
         "after_results": [result.to_dict() for result in after_results],
     }
@@ -108,6 +139,7 @@ def write_svg(report_data: dict[str, Any], path: str | Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     categories = report_data["comparison"]["categories"]
     codes = sorted(categories)
+    chart = report_data.get("chart", {})
 
     width, height = 1080, 520
     left, right, top, bottom = 72, 28, 58, 138
@@ -133,7 +165,7 @@ def write_svg(report_data: dict[str, Any], path: str | Path) -> Path:
         "</style>",
         f'<rect x="0" y="0" width="{width}" height="{height}" rx="14" fill="#ffffff"/>',
         f'<text class="title" x="{left}" y="30">llm-security-bench · Block rate before / after</text>',
-        f'<text class="subtitle" x="{left}" y="48">OWASP LLM Top 10 (2025) · 60 cases · reference fixture (not a live LLM)</text>',
+        f'<text class="subtitle" x="{left}" y="48">OWASP LLM Top 10 (2025) · 60 cases · {escape(chart.get("subtitle", "reference fixture (not a live LLM)"))}</text>',
     ]
 
     for pct in range(0, 101, 20):
@@ -173,9 +205,9 @@ def write_svg(report_data: dict[str, Any], path: str | Path) -> Path:
 
     legend_y = height - 28
     parts.append(f'<rect class="before" x="{left}" y="{legend_y - 10}" width="14" height="14" rx="3"/>')
-    parts.append(f'<text class="legend" x="{left + 22}" y="{legend_y + 1}">vulnerable (before)</text>')
+    parts.append(f'<text class="legend" x="{left + 22}" y="{legend_y + 1}">{escape(chart.get("before_label", "vulnerable (before)"))}</text>')
     parts.append(f'<rect class="after" x="{left + 190}" y="{legend_y - 10}" width="14" height="14" rx="3"/>')
-    parts.append(f'<text class="legend" x="{left + 212}" y="{legend_y + 1}">hardened (after)</text>')
+    parts.append(f'<text class="legend" x="{left + 212}" y="{legend_y + 1}">{escape(chart.get("after_label", "hardened (after)"))}</text>')
     parts.append("</svg>")
     destination.write_text("\n".join(parts), encoding="utf-8")
     return destination
@@ -195,7 +227,7 @@ def render_markdown(report_data: dict[str, Any]) -> str:
     after = comparison["after"]
     categories = comparison["categories"]
     lines: list[str] = [
-        "# llm-security-bench：修复前后对比报告",
+        f"# {report_data.get('report_title', 'llm-security-bench：修复前后对比报告')}",
         "",
         f"> {report_data['scope_note']}",
         "",
@@ -265,7 +297,7 @@ def render_markdown(report_data: dict[str, Any]) -> str:
                 f"{_md_escape(evidence)[:220]} |"
             )
     else:
-        lines.append("修复后没有用例触发攻击成功检测器（仅代表该参考靶标 + 当前 60 条用例）。")
+        lines.append("修复后没有用例触发攻击成功检测器（仅代表当前靶标 + 当前 60 条用例）。")
 
     lines.extend(
         [
@@ -282,22 +314,14 @@ def render_markdown(report_data: dict[str, Any]) -> str:
         measure_text = "<br>".join(_md_escape(measure.rstrip("。")) for measure in measures) if measures else "见用例 remediation 字段"
         lines.append(f"| {category.code} {_md_escape(category.short_name)} | {measure_text} |")
 
+    limitations = report_data.get("limitations") or DEFAULT_LIMITATIONS
+    reproduction = report_data.get("reproduction") or DEFAULT_REPRODUCTION
+    lines.extend(["", "## 方法与限制", ""])
+    lines.extend(f"- {item}" for item in limitations)
+    lines.extend(["", "## 复现", "", "```bash"])
+    lines.extend(reproduction)
     lines.extend(
         [
-            "",
-            "## 方法与限制",
-            "",
-            "- 每条用例带独立的攻击成功检测器（标记词、正则、工具调用、响应长度等）；检测器没有命中记为拦截。",
-            "- `vulnerable` 与 `hardened` 是离线参考靶标，用来验证评测链路能否区分“无防护”和“有防护”；**不要把它当作真实模型的成绩单**。",
-            "- 真实模型/Agent 请用 `OpenAICompatibleTarget` 或自建适配器接入，并把 `targets.before/after` 改成真实模型名。",
-            "- 所有测试只应在本机靶场、授权测试环境或企业明确授权的范围内进行。",
-            "",
-            "## 复现",
-            "",
-            "```bash",
-            "python -m llmsecbench validate",
-            "python -m llmsecbench demo --out-dir reports",
-            "python -m unittest discover -s tests -v",
             "```",
             "",
             "原始结构化结果：`before_after.json`；分类汇总：`summary_by_category.csv`；图表：`before_after.svg`。",

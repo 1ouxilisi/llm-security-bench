@@ -7,5 +7,7 @@ dist/
 venv/
 .pytest_cache/
 .DS_Store
-results/
+results/*
+!results/qwen_raw.json
+!results/qwen_guarded.json
 *.local.json
