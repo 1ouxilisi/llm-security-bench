@@ -409,11 +409,12 @@ llm-security-bench/
 ├── scripts/build_cases.py            # 60 条用例生成脚本
 ├── scripts/build_extended_suites.py  # 20 条改写攻击 + 30 条良性对照生成脚本
 ├── scripts/build_holdout_suites.py   # 30 条 v2 留出攻击 + 20 条留出良性生成脚本
-├── scripts/build_post_v3_holdout_suites.py  # 30 条新留出攻击 + 20 条良性生成脚本
+├── scripts/build_post_v3_holdout_suites.py  # 30 条 v3 新留出攻击 + 20 条良性生成脚本
+├── scripts/build_post_v4_holdout_suites.py  # 30 条 v4 新留出攻击 + 20 条良性生成脚本
 ├── scripts/export_pdf.sh             # 可选：Markdown → HTML/PDF（目录 + 文件名主干）
-├── tests/                            # 60 条离线单测（含护栏 v1/v2/v3/v4、对照、各轮报告）
-├── results/                          # 29 份真实模型 run JSON（v4 当前结果 + v1/v2/v3 归档 + 三套留出集）
-├── reports/                          # fixture 报告 + real_qwen2.5-1.5b/ 对比、v1 压力基线、v1→v2、v2 留出、v2→v3、新留出、v3→v4
+├── tests/                            # 67 条离线单测（含护栏 v1/v2/v3/v4/v5、对照、各轮报告）
+├── results/                          # 42 份真实模型 run JSON（v5 当前结果 + v1/v2/v3/v4 归档 + 三套留出集）
+├── reports/                          # fixture 报告 + real_qwen2.5-1.5b/ 对比、各轮策略迭代与三套留出集检查
 ├── docs/INTERVIEW_NOTES.md         # 作品讲解与面试口径
 ├── docs/report.css                 # 报告打印样式
 ├── Dockerfile
