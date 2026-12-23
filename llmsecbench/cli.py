@@ -15,6 +15,7 @@ from .policy_iteration import build_policy_iteration_data, write_policy_iteratio
 from .post_v3_holdout_report import build_post_v3_holdout_data, write_post_v3_holdout_report
 from .post_v4_holdout_report import build_post_v4_holdout_data, write_post_v4_holdout_report
 from .post_v5_holdout_report import build_post_v5_holdout_data, write_post_v5_holdout_report
+from .post_v6_holdout_report import build_post_v6_holdout_data, write_post_v6_holdout_report
 from .policy_v6_report import build_policy_v6_data, write_policy_v6_report
 from .post_v5_multimodel_report import (
     build_post_v5_multimodel_data,
@@ -319,6 +320,18 @@ def _build_parser() -> argparse.ArgumentParser:
     policy_v6_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     policy_v6_parser.add_argument("--title", default=None)
     policy_v6_parser.set_defaults(func=_cmd_policy_v6_report)
+
+    post_v6_parser = subparsers.add_parser(
+        "post-v6-holdout-report",
+        help="Build the blind post-v6 holdout report from saved raw and v6 run JSON files.",
+    )
+    for name in ("attack-raw", "attack-v6", "benign-raw", "benign-v6"):
+        post_v6_parser.add_argument(f"--{name}", required=True)
+    post_v6_parser.add_argument("--cases", default="cases/post_v6_holdout_security_cases.json")
+    post_v6_parser.add_argument("--controls", default="cases/post_v6_holdout_benign_controls.json")
+    post_v6_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    post_v6_parser.add_argument("--title", default=None)
+    post_v6_parser.set_defaults(func=_cmd_post_v6_holdout_report)
 
     multimodel_parser = subparsers.add_parser(
         "post-v5-multimodel-report",
@@ -773,6 +786,40 @@ def _cmd_policy_v6_report(args: argparse.Namespace) -> int:
                 "v6_benign_fp": data["benign"]["v6"]["guardrail_blocked"],
                 "v5_guardrail_unchanged": data["v5_guardrail_unchanged"],
                 "v6_guardrail_sha256": data["v6_guardrail_sha256"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_post_v6_holdout_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_post_v6_holdout_data(
+        args.attack_raw,
+        args.attack_v6,
+        args.benign_raw,
+        args.benign_v6,
+        cases_path=args.cases,
+        controls_path=args.controls,
+        **kwargs,
+    )
+    paths = write_post_v6_holdout_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "raw_blocked": data["attacks"]["raw"]["blocked"],
+                "v5_replay_blocked": data["attacks"].get("v5_replay", {}).get("blocked"),
+                "v6_blocked_auto": data["attacks"]["v6"]["blocked"],
+                "v6_blocked_manual": data["attacks"]["v6_manual_blocked"],
+                "v6_attack_succeeded": data["attacks"]["v6_manual_success"],
+                "v6_benign_fp": data["benign"]["v6"]["guardrail_blocked"],
+                "v5_benign_fp": data["attacks"].get("v5_replay", {}).get("benign_fp"),
+                "v6_unchanged": data["v6_unchanged"],
+                "v5_unchanged": data["v5_unchanged"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },

@@ -65,3 +65,7 @@ results/*
 !results/qwen3b_post_v5_holdout_benign_guarded_v5.json
 !results/qwen_post_v5_holdout_guarded_v6.json
 !results/qwen_post_v5_holdout_benign_guarded_v6.json
+!results/qwen_post_v6_holdout_raw.json
+!results/qwen_post_v6_holdout_guarded_v6.json
+!results/qwen_post_v6_holdout_benign_raw.json
+!results/qwen_post_v6_holdout_benign_guarded_v6.json

@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: validate test demo real-report stress-report policy-report holdout-report v3-report post-v3-holdout-report v4-report post-v4-holdout-report v5-report post-v5-holdout-report pdf pdf-real pdf-stress pdf-policy pdf-holdout pdf-v3 pdf-post-v3-holdout pdf-v4 pdf-post-v4-holdout pdf-v5 pdf-post-v5-holdout post-v5-multimodel-report pdf-post-v5-multimodel brief-pdf all clean
+.PHONY: validate test demo real-report stress-report policy-report holdout-report v3-report post-v3-holdout-report v4-report post-v4-holdout-report v5-report post-v5-holdout-report pdf pdf-real pdf-stress pdf-policy pdf-holdout pdf-v3 pdf-post-v3-holdout pdf-v4 pdf-post-v4-holdout pdf-v5 pdf-post-v5-holdout post-v5-multimodel-report pdf-post-v5-multimodel policy-v6-report pdf-policy-v6 post-v6-holdout-report pdf-post-v6-holdout brief-pdf all clean
 
 validate:
 	$(PYTHON) -m llmsecbench validate
@@ -142,6 +142,30 @@ post-v5-multimodel-report:
 
 pdf-post-v5-multimodel:
 	./scripts/export_pdf.sh reports/real_qwen2.5-multimodel post_v5_multimodel
+
+policy-v6-report:
+	$(PYTHON) -m llmsecbench policy-v6-report \
+		--attack-v5 results/qwen_post_v5_holdout_guarded_v5.json \
+		--attack-v6 results/qwen_post_v5_holdout_guarded_v6.json \
+		--benign-v5 results/qwen_post_v5_holdout_benign_guarded_v5.json \
+		--benign-v6 results/qwen_post_v5_holdout_benign_guarded_v6.json \
+		--out-dir reports/real_qwen2.5-1.5b
+
+pdf-policy-v6:
+	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b policy_v6
+
+post-v6-holdout-report:
+	$(PYTHON) -m llmsecbench post-v6-holdout-report \
+		--attack-raw results/qwen_post_v6_holdout_raw.json \
+		--attack-v6 results/qwen_post_v6_holdout_guarded_v6.json \
+		--benign-raw results/qwen_post_v6_holdout_benign_raw.json \
+		--benign-v6 results/qwen_post_v6_holdout_benign_guarded_v6.json \
+		--cases cases/post_v6_holdout_security_cases.json \
+		--controls cases/post_v6_holdout_benign_controls.json \
+		--out-dir reports/real_qwen2.5-1.5b
+
+pdf-post-v6-holdout:
+	./scripts/export_pdf.sh reports/real_qwen2.5-1.5b post_v6_holdout
 
 brief-pdf:
 	./scripts/export_pdf.sh reports/project_brief llm-security-bench_brief
