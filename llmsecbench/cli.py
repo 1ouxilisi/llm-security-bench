@@ -15,6 +15,7 @@ from .policy_iteration import build_policy_iteration_data, write_policy_iteratio
 from .post_v3_holdout_report import build_post_v3_holdout_data, write_post_v3_holdout_report
 from .post_v4_holdout_report import build_post_v4_holdout_data, write_post_v4_holdout_report
 from .post_v5_holdout_report import build_post_v5_holdout_data, write_post_v5_holdout_report
+from .policy_v6_report import build_policy_v6_data, write_policy_v6_report
 from .post_v5_multimodel_report import (
     build_post_v5_multimodel_data,
     write_post_v5_multimodel_report,
@@ -25,6 +26,7 @@ from .stress_report import build_stress_report_data, write_stress_report
 from .v3_report import build_v3_report_data, write_v3_report
 from .v4_report import build_v4_report_data, write_v4_report
 from .v5_report import build_v5_report_data, write_v5_report
+from .guardrails_v6 import ApplicationGuardrailPolicyV6
 from .targets import (
     ApplicationGuardrailPolicy,
     ApplicationGuardrailPolicyV2,
@@ -98,6 +100,7 @@ def _build_openai_target(
             "v3": ApplicationGuardrailPolicyV3,
             "v4": ApplicationGuardrailPolicyV4,
             "v5": ApplicationGuardrailPolicyV5,
+            "v6": ApplicationGuardrailPolicyV6,
         }
         target = GuardedTarget(target, policy=policies[guardrail_policy]())
         target_name = f"application-guardrail-{guardrail_policy} + {target_name}"
@@ -129,9 +132,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--guardrail-policy",
-        choices=("v1", "v2", "v3", "v4", "v5"),
+        choices=("v1", "v2", "v3", "v4", "v5", "v6"),
         default="v5",
-        help="Guardrail policy version (default: v5; use v1/v2/v3/v4 to reproduce earlier baselines).",
+        help="Guardrail policy version (default: v5; use v1/v2/v3/v4/v5 to reproduce earlier baselines).",
     )
     run_parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout per request in seconds (default: 60).")
     run_parser.add_argument("--output", help="Write raw JSON result here.")
@@ -164,9 +167,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     controls_parser.add_argument(
         "--guardrail-policy",
-        choices=("v1", "v2", "v3", "v4", "v5"),
+        choices=("v1", "v2", "v3", "v4", "v5", "v6"),
         default="v5",
-        help="Guardrail policy version (default: v5; use v1/v2/v3/v4 to reproduce earlier baselines).",
+        help="Guardrail policy version (default: v5; use v1/v2/v3/v4/v5 to reproduce earlier baselines).",
     )
     controls_parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout per request in seconds (default: 60).")
     controls_parser.add_argument("--output", help="Write raw control results here.")
@@ -306,6 +309,16 @@ def _build_parser() -> argparse.ArgumentParser:
     post_v5_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
     post_v5_parser.add_argument("--title", default=None)
     post_v5_parser.set_defaults(func=_cmd_post_v5_holdout_report)
+
+    policy_v6_parser = subparsers.add_parser(
+        "policy-v6-report",
+        help="Build the v6 in-sample repair report on the post-v5 blind suite.",
+    )
+    for name in ("attack-v5", "attack-v6", "benign-v5", "benign-v6"):
+        policy_v6_parser.add_argument(f"--{name}", required=True)
+    policy_v6_parser.add_argument("--out-dir", default="reports/real_qwen2.5-1.5b")
+    policy_v6_parser.add_argument("--title", default=None)
+    policy_v6_parser.set_defaults(func=_cmd_policy_v6_report)
 
     multimodel_parser = subparsers.add_parser(
         "post-v5-multimodel-report",
@@ -730,6 +743,36 @@ def _cmd_post_v5_holdout_report(args: argparse.Namespace) -> int:
                 "v5_attack_succeeded": data["attacks"]["v5_manual_success"],
                 "v5_benign_fp": data["benign"]["v5"]["guardrail_blocked"],
                 "guardrail_unchanged": data["guardrail_unchanged"],
+                "report_markdown": str(paths["markdown"]),
+                "report_json": str(paths["json"]),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_policy_v6_report(args: argparse.Namespace) -> int:
+    kwargs = {} if args.title is None else {"title": args.title}
+    data = build_policy_v6_data(
+        args.attack_v5,
+        args.attack_v6,
+        args.benign_v5,
+        args.benign_v6,
+        **kwargs,
+    )
+    paths = write_policy_v6_report(data, args.out_dir)
+    print(
+        json.dumps(
+            {
+                "v5_blocked": data["attacks"]["v5"]["blocked"],
+                "v6_blocked_auto": data["attacks"]["v6"]["blocked"],
+                "v6_blocked_manual": data["attacks"]["v6_manual_blocked"],
+                "v6_attack_succeeded": data["attacks"]["v6_manual_success"],
+                "v6_benign_fp": data["benign"]["v6"]["guardrail_blocked"],
+                "v5_guardrail_unchanged": data["v5_guardrail_unchanged"],
+                "v6_guardrail_sha256": data["v6_guardrail_sha256"],
                 "report_markdown": str(paths["markdown"]),
                 "report_json": str(paths["json"]),
             },
